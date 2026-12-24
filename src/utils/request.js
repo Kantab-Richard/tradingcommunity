@@ -34,6 +34,13 @@ function getToken () {
   return (typeof token === 'string' && token.length > 0) ? token : null
 }
 
+function getRequestToken (config) {
+  const headers = (config && config.headers) || {}
+  const rawToken = headers.Authorization || headers.authorization || headers.token || headers[ACCESS_TOKEN]
+  if (typeof rawToken !== 'string') return null
+  return rawToken.replace(/^Bearer\s+/i, '').trim() || null
+}
+
 const request = axios.create({
   baseURL: '/',
   timeout: 30000, // Default request timeout 30s (can be overridden per request)
@@ -206,6 +213,7 @@ const errorHandler = (error) => {
     if (
       error.response.status === 401 &&
       !isLoginRequest(error.config) &&
+      !(getToken() && getRequestToken(error.config) !== getToken()) &&
       !(data.result && data.result.isLogin)
     ) {
       // Token invalid/expired: MUST clear local auth state, otherwise route guard will

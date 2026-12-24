@@ -1,89 +1,145 @@
 <template>
   <div ref="chartRootEl" class="chart-left" :class="{ 'theme-dark': chartTheme === 'dark', 'chart-left--full': fullWidth }">
     <div class="chart-wrapper">
-      <div class="drawing-toolbar">
-        <a-tooltip
-          v-for="tool in drawingTools"
-          :key="tool.name"
-          :title="tool.hint ? `${tool.title} - ${tool.hint}` : tool.title"
-          placement="right"
-        >
-          <div
-            class="drawing-tool-btn"
-            :class="{ active: activeDrawingTool === tool.name }"
-            @click="selectDrawingTool(tool.name)"
-          >
-            <svg class="drawing-tool-icon" viewBox="0 0 20 20" aria-hidden="true">
-              <g v-if="tool.name === 'measure'">
-                <line x1="10" y1="3" x2="10" y2="17" />
-                <polyline points="7,6 10,3 13,6" />
-                <polyline points="7,14 10,17 13,14" />
-                <line x1="5" y1="3" x2="15" y2="3" />
-                <line x1="5" y1="17" x2="15" y2="17" />
-              </g>
-              <g v-else-if="tool.name === 'line'">
-                <line x1="4" y1="15" x2="16" y2="5" />
-                <circle cx="4" cy="15" r="1.4" />
-                <circle cx="16" cy="5" r="1.4" />
-              </g>
-              <g v-else-if="tool.name === 'horizontalLine'">
-                <line x1="2" y1="10" x2="18" y2="10" />
-              </g>
-              <g v-else-if="tool.name === 'horizontalRay'">
-                <circle cx="4" cy="10" r="1.5" />
-                <line x1="5.5" y1="10" x2="18" y2="10" />
-              </g>
-              <g v-else-if="tool.name === 'horizontalSegment'">
-                <line x1="4" y1="10" x2="16" y2="10" />
-                <line x1="4" y1="6" x2="4" y2="14" />
-                <line x1="16" y1="6" x2="16" y2="14" />
-              </g>
-              <g v-else-if="tool.name === 'verticalLine'">
-                <line x1="10" y1="2" x2="10" y2="18" />
-              </g>
-              <g v-else-if="tool.name === 'ray'">
-                <circle cx="4" cy="16" r="1.5" />
-                <line x1="5" y1="15" x2="17" y2="3" />
-              </g>
-              <g v-else-if="tool.name === 'arrow'">
-                <line x1="3" y1="16" x2="16" y2="4" />
-                <polyline points="10,4 16,4 16,10" />
-              </g>
-              <g v-else-if="tool.name === 'straightLine'">
-                <line x1="2" y1="18" x2="18" y2="2" />
-              </g>
-              <g v-else-if="tool.name === 'parallelStraightLine'">
-                <line x1="1" y1="14" x2="13" y2="2" />
-                <line x1="7" y1="18" x2="19" y2="6" />
-              </g>
-              <g v-else-if="tool.name === 'rectangle'">
-                <rect x="3" y="4" width="14" height="12" rx="1" />
-              </g>
-              <g v-else-if="tool.name === 'priceLine'">
-                <line x1="2" y1="10" x2="11" y2="10" />
-                <rect x="11" y="6" width="7" height="8" rx="1" />
-                <text x="14.5" y="11.9">$</text>
-              </g>
-              <g v-else-if="tool.name === 'priceChannelLine'">
-                <line x1="2" y1="13" x2="14" y2="3" />
-                <line x1="6" y1="17" x2="18" y2="7" />
-                <line class="drawing-tool-icon__dash" x1="4" y1="15" x2="16" y2="5" />
-              </g>
-              <g v-else-if="tool.name === 'fibonacciLine'">
-                <line x1="2" y1="3" x2="18" y2="3" />
-                <line x1="4" y1="7" x2="18" y2="7" />
-                <line x1="6" y1="11" x2="18" y2="11" />
-                <line x1="8" y1="15" x2="18" y2="15" />
-                <line x1="10" y1="18" x2="18" y2="18" />
-              </g>
-            </svg>
+      <div class="drawing-toolbar" @click.stop>
+        <div class="drawing-tool-group drawing-cursor-group">
+          <a-tooltip :title="cursorToolTitle" placement="right" :mouse-enter-delay="0.35">
+            <button
+              type="button"
+              class="drawing-tool-btn drawing-tool-group__trigger"
+              :class="{ active: !activeDrawingTool }"
+              :aria-label="cursorToolTitle"
+              :aria-expanded="cursorToolMenuOpen"
+              @click="toggleCursorToolMenu"
+            >
+              <drawing-toolbar-icon :name="cursorIconName" />
+              <span class="drawing-cursor-chevron" aria-hidden="true"></span>
+            </button>
+          </a-tooltip>
+          <div v-if="cursorToolMenuOpen" class="drawing-tool-flyout drawing-cursor-menu">
+            <button
+              v-for="cursor in cursorTools"
+              :key="cursor.id"
+              type="button"
+              class="drawing-tool-flyout__item"
+              :class="{ active: cursorStyle === cursor.id }"
+              :aria-label="cursor.title"
+              @click="selectCursorTool(cursor.id)"
+            >
+              <drawing-toolbar-icon :name="cursor.icon" />
+              <span>{{ cursor.title }}</span>
+              <a-icon v-if="cursorStyle === cursor.id" class="drawing-tool-flyout__check" type="check" />
+            </button>
+            <div class="drawing-cursor-menu__separator"></div>
+            <button
+              v-for="action in cursorActions"
+              :key="action.id"
+              type="button"
+              class="drawing-tool-flyout__item"
+              :class="{ active: cursorStyle === action.id }"
+              :aria-label="action.title"
+              @click="selectCursorTool(action.id)"
+            >
+              <drawing-toolbar-icon :name="action.icon" />
+              <span>{{ action.title }}</span>
+              <a-icon v-if="cursorStyle === action.id" class="drawing-tool-flyout__check" type="check" />
+            </button>
+            <div class="drawing-cursor-menu__separator"></div>
+            <button type="button" class="drawing-tool-flyout__item" @click="selectCursorTool('eraser')">
+              <drawing-toolbar-icon name="eraser" />
+              <span>{{ $t('dashboard.indicator.drawing.eraser') }}</span>
+            </button>
+            <div class="drawing-cursor-menu__separator"></div>
+            <button
+              type="button"
+              class="drawing-tool-flyout__item drawing-cursor-menu__toggle"
+              role="switch"
+              :aria-checked="valuesTooltipOnLongPress"
+              @click="toggleValuesTooltipOnLongPress"
+            >
+              <span>{{ $t('dashboard.indicator.drawing.valuesTooltipOnLongPress') }}</span>
+              <span class="drawing-cursor-menu__switch" :class="{ 'is-on': valuesTooltipOnLongPress }" aria-hidden="true"></span>
+            </button>
           </div>
+        </div>
+        <div v-for="group in drawingToolGroups" :key="group.id" class="drawing-tool-group">
+          <a-tooltip :title="group.title" placement="right">
+            <button
+              type="button"
+              class="drawing-tool-btn drawing-tool-group__trigger"
+              :class="{ active: activeDrawingGroup === group.id || group.tools.some(tool => activeDrawingTool === tool.name) }"
+              :aria-label="group.title"
+              :aria-expanded="activeDrawingGroup === group.id"
+              @click="toggleDrawingToolGroup(group.id)"
+            >
+              <drawing-toolbar-icon :name="group.id" />
+            </button>
+          </a-tooltip>
+          <div v-if="activeDrawingGroup === group.id" class="drawing-tool-flyout">
+            <div class="drawing-tool-flyout__title">{{ group.title }}</div>
+            <a-tooltip
+              v-for="tool in group.tools"
+              :key="tool.name"
+              placement="right"
+              :mouse-enter-delay="0.35"
+              :overlay-class-name="'drawing-tool-tooltip'"
+            >
+              <template slot="title">
+                <span class="drawing-tool-tooltip__name">{{ tool.title }}</span>
+                <span v-if="tool.hint" class="drawing-tool-tooltip__hint">{{ tool.hint }}</span>
+              </template>
+              <button
+                type="button"
+                class="drawing-tool-flyout__item"
+                :class="{ active: activeDrawingTool === tool.name }"
+                :aria-label="tool.title"
+                @click="selectDrawingTool(tool.name)"
+              >
+                <drawing-toolbar-icon :name="tool.icon" />
+                <span>{{ tool.title }}</span>
+                <a-icon v-if="activeDrawingTool === tool.name" class="drawing-tool-flyout__check" type="check" />
+              </button>
+            </a-tooltip>
+          </div>
+        </div>
+        <a-divider type="vertical" />
+        <a-tooltip :title="$t('dashboard.indicator.drawing.zoomIn')" placement="right" :mouse-enter-delay="0.35">
+          <button type="button" class="drawing-tool-btn" :aria-label="$t('dashboard.indicator.drawing.zoomIn')" @click="zoomChartIn">
+            <drawing-toolbar-icon name="zoom" />
+          </button>
+        </a-tooltip>
+        <a-divider type="vertical" />
+        <a-tooltip :title="$t('dashboard.indicator.drawing.magnet')" placement="right" :mouse-enter-delay="0.35">
+          <button type="button" class="drawing-tool-btn" :class="{ active: magnetEnabled }" :aria-label="$t('dashboard.indicator.drawing.magnet')" @click="toggleMagnet">
+            <drawing-toolbar-icon name="magnet" />
+          </button>
+        </a-tooltip>
+        <a-tooltip :title="$t('dashboard.indicator.drawing.keepDrawing')" placement="right" :mouse-enter-delay="0.35">
+          <button type="button" class="drawing-tool-btn" :class="{ active: keepDrawing }" :aria-label="$t('dashboard.indicator.drawing.keepDrawing')" @click="toggleKeepDrawing">
+            <drawing-toolbar-icon name="keep" />
+          </button>
+        </a-tooltip>
+        <a-tooltip :title="$t('dashboard.indicator.drawing.lockDrawings')" placement="right" :mouse-enter-delay="0.35">
+          <button type="button" class="drawing-tool-btn" :class="{ active: drawingsLocked }" :aria-label="$t('dashboard.indicator.drawing.lockDrawings')" @click="toggleDrawingsLocked">
+            <drawing-toolbar-icon :name="drawingsLocked ? 'lock' : 'unlock'" />
+          </button>
+        </a-tooltip>
+        <a-tooltip :title="$t('dashboard.indicator.drawing.hideDrawings')" placement="right" :mouse-enter-delay="0.35">
+          <button type="button" class="drawing-tool-btn" :class="{ active: drawingsHidden }" :aria-label="$t('dashboard.indicator.drawing.hideDrawings')" @click="toggleDrawingsHidden">
+            <drawing-toolbar-icon :name="drawingsHidden ? 'hide' : 'show'" />
+          </button>
+        </a-tooltip>
+        <a-divider type="vertical" />
+        <a-tooltip :title="$t('dashboard.indicator.drawing.undo')" placement="right">
+          <button type="button" class="drawing-tool-btn" :disabled="!drawingCanUndo" :aria-label="$t('dashboard.indicator.drawing.undo')" @click="undoDrawing">
+            <drawing-toolbar-icon name="undo" />
+          </button>
         </a-tooltip>
         <a-divider type="vertical" />
         <a-tooltip :title="$t('dashboard.indicator.drawing.clearAll')" placement="right">
-          <div class="drawing-tool-btn" @click="clearAllDrawings">
-            <a-icon type="delete" />
-          </div>
+          <button type="button" class="drawing-tool-btn" @click="clearAllDrawings">
+            <drawing-toolbar-icon name="clear" />
+          </button>
         </a-tooltip>
       </div>
       <div class="chart-content-area">
@@ -154,7 +210,44 @@
         <div
           ref="chartContainerRef"
           class="kline-chart-container"
+          :class="{
+            'kline-chart-container--cursor-cross': !activeDrawingTool && cursorStyle === 'cross',
+            'kline-chart-container--cursor-horizontal': !activeDrawingTool && cursorStyle === 'horizontal',
+            'kline-chart-container--cursor-vertical': !activeDrawingTool && cursorStyle === 'vertical',
+            'kline-chart-container--cursor-dot': !activeDrawingTool && cursorStyle === 'dot',
+            'kline-chart-container--cursor-arrow': !activeDrawingTool && cursorStyle === 'arrow',
+            'kline-chart-container--cursor-demonstration': !activeDrawingTool && cursorStyle === 'demonstration',
+            'kline-chart-container--cursor-magic': !activeDrawingTool && cursorStyle === 'magic',
+            'kline-chart-container--cursor-eraser': !activeDrawingTool && cursorStyle === 'eraser'
+          }"
+          @click="closeChartContextMenu"
+          @contextmenu.prevent.stop="openChartContextMenu"
         ></div>
+        <div
+          v-if="contextMenuTarget"
+          class="chart-context-menu"
+          :class="{ 'chart-context-menu--dark': chartTheme === 'dark' }"
+          :style="{ left: `${contextMenuPosition.x}px`, top: `${contextMenuPosition.y}px` }"
+          role="menu"
+          @click.stop
+          @contextmenu.prevent.stop
+        >
+          <button
+            v-for="(command, commandIndex) in contextMenuCommands"
+            :key="command.id"
+            type="button"
+            class="chart-context-menu__item"
+            :class="{ 'chart-context-menu__item--danger': command.danger, 'chart-context-menu__item--section': commandIndex > 0 && contextMenuCommands[commandIndex - 1].group !== command.group }"
+            :disabled="command.disabled"
+            role="menuitem"
+            @click="executeChartContextCommand(command.id)"
+          >
+            <a-icon :type="command.icon" />
+            <span>{{ command.label }}</span>
+            <kbd v-if="command.shortcut">{{ command.shortcut }}</kbd>
+          </button>
+          <div class="chart-context-menu__footer">{{ contextMenuTarget.price != null ? `${symbol} · ${formatContextPrice(contextMenuTarget.price)}` : symbol }}</div>
+        </div>
         <canvas
           ref="wmCanvasRef"
           class="qd-wm-layer"
@@ -272,6 +365,38 @@
       </div>
       <div v-else class="indicator-editor-empty">{{ $t('indicatorIde.editor.noEditableParams') }}</div>
     </a-modal>
+    <a-modal
+      :visible="contextPanelVisible"
+      :title="contextPanelTitle"
+      :footer="null"
+      :get-container="chartModalGetContainer"
+      @cancel="contextPanelVisible = false"
+    >
+      <div v-if="contextPanelType === 'table'" class="chart-context-table-wrap">
+        <table class="chart-context-table">
+          <thead><tr><th>{{ $t('dashboard.indicator.tooltip.time') }}</th><th>{{ $t('dashboard.indicator.tooltip.open') }}</th><th>{{ $t('dashboard.indicator.tooltip.high') }}</th><th>{{ $t('dashboard.indicator.tooltip.low') }}</th><th>{{ $t('dashboard.indicator.tooltip.close') }}</th><th>{{ $t('dashboard.indicator.tooltip.volume') }}</th></tr></thead>
+          <tbody>
+            <tr v-for="row in contextTableRows" :key="row.timestamp">
+              <td>{{ formatContextTime(row.timestamp) }}</td><td>{{ formatContextPrice(row.open) }}</td><td>{{ formatContextPrice(row.high) }}</td><td>{{ formatContextPrice(row.low) }}</td><td>{{ formatContextPrice(row.close) }}</td><td>{{ Number(row.volume || 0).toLocaleString() }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div v-else-if="contextPanelType === 'objects'" class="chart-context-objects">
+        <div class="chart-context-objects__section">{{ $t('dashboard.indicator.drawing.drawings') }} ({{ addedDrawingOverlayIds.length }})</div>
+        <div v-for="id in addedDrawingOverlayIds" :key="`drawing-${id}`" class="chart-context-objects__row">
+          <span>{{ getDrawingObjectLabel(id) }}</span><a-button size="small" type="link" @click="removeDrawingFromTree(id)"><a-icon type="delete" /></a-button>
+        </div>
+        <div class="chart-context-objects__section">{{ $t('dashboard.indicator.drawing.indicators') }} ({{ activePresetIndicators.length }})</div>
+        <div v-for="indicator in activePresetIndicators" :key="`indicator-${indicator.instanceId || indicator.id}`" class="chart-context-objects__row">
+          <span>{{ formatIndicatorInstanceLabel(indicator) }}</span><a-button size="small" type="link" @click="removeIndicatorInstance(indicator)"><a-icon type="delete" /></a-button>
+        </div>
+      </div>
+      <div v-else class="chart-context-template-form">
+        <a-input v-model="chartTemplateName" :placeholder="$t('dashboard.indicator.chartContext.templateName')" @pressEnter="saveChartTemplate" />
+        <a-button type="primary" @click="saveChartTemplate">{{ $t('common.save') }}</a-button>
+      </div>
+    </a-modal>
   </div>
 </template>
 
@@ -283,6 +408,17 @@ import { inferMarketPricePrecision } from '@/utils/marketPricePrecision.mjs'
 import { buildRenkoBricks } from '@/utils/renko.mjs'
 import { buildHeikinAshiRows, buildHlcAreaRows, buildRangeBars } from '@/utils/price-chart-transforms.mjs'
 import { captureChartViewport, restoreChartViewport } from '@/utils/chartViewport.mjs'
+import {
+  DRAWING_GROUPS,
+  DRAWING_GROUP_ALIASES,
+  DRAWING_TOOL_DEFINITIONS,
+  createDrawingStorageKey,
+  readDrawingRecords,
+  writeDrawingRecords
+} from '@/utils/chartDrawingSystem.js'
+import ChartDrawingController from '@/utils/chartDrawingController.js'
+import KlineChartDrawingAdapter, { registerKlineDrawingOverlays } from '@/utils/klineChartDrawingAdapter.js'
+import { CHART_CONTEXT_COMMANDS, ChartContextMenuController, createChartContextTarget, readChartDrawingClipboard } from '@/utils/chartContextMenu.js'
 import ExchangeKlineWs from '@/utils/exchangeWs'
 import { splitIndicatorPlotsByPane } from '@/utils/indicatorPlotGrouping'
 import { buildIndicatorContextRequest } from '@/utils/indicatorRuntimeContext.mjs'
@@ -314,8 +450,95 @@ import {
   calculateKDJ
 } from '@/utils/technicalIndicators'
 
+const DRAWING_ICON_SHAPES = {
+  cursor: [['path', 'M6 3v16l4.2-4.2L14 22l2.1-1-3.8-7.1H19L6 3z']],
+  cursorCross: [['path', 'M6 3v16l4.2-4.2L14 22l2.1-1-3.8-7.1H19L6 3z'], ['path', 'M18 3v5M15.5 5.5h5']],
+  cursorHorizontal: [['path', 'M6 3v16l4.2-4.2L14 22l2.1-1-3.8-7.1H19L6 3z'], ['path', 'M2 12h20']],
+  cursorVertical: [['path', 'M6 3v16l4.2-4.2L14 22l2.1-1-3.8-7.1H19L6 3z'], ['path', 'M12 2v20']],
+  cursorDot: [['path', 'M6 3v16l4.2-4.2L14 22l2.1-1-3.8-7.1H19L6 3z'], ['circle', '18 5.5 1.5']],
+  cursorArrow: [['path', 'M6 3v16l4.2-4.2L14 22l2.1-1-3.8-7.1H19L6 3z']],
+  cursorDemo: [['circle', '12 12 9'], ['path', 'm10 7 6 5-6 5z']],
+  cursorMagic: [['path', 'm4 20 11-11M13 4l1-2 1 2 2 1-2 1-1 2-1-2-2-1zM18 11l.7-1.3.7 1.3 1.3.7-1.3.7-.7 1.3-.7-1.3-1.3-.7z'], ['path', 'm3 21 2-2']],
+  eraser: [['path', 'm7 4 13 13-5 5H8L2 16z'], ['path', 'm11 8-7 7']],
+  trend: [['path', 'M4 19 19 4'], ['circle', '4 19 2'], ['circle', '19 4 2']],
+  fibonacci: [['path', 'M4 5h16M4 9h12M4 13h16M4 17h9M4 21h16'], ['circle', '4 5 1.1'], ['circle', '4 13 1.1']],
+  patterns: [['path', 'M5 18 11.5 6 19 16 5 18'], ['circle', '5 18 2'], ['circle', '11.5 6 2'], ['circle', '19 16 2']],
+  forecast: [['path', 'M4 19h16M6 16l4-5 3 2 5-8'], ['path', 'M15 5h3v3']],
+  shapes: [['path', 'M4 17c4 0 4-10 9-10 3 0 3 4 7 4'], ['path', 'M4 20h16']],
+  annotations: [['path', 'M4 5h16M12 5v15']],
+  icons: [['circle', '12 12 9'], ['path', 'M8.5 10h.01M15.5 10h.01M8.5 14c1.8 2 5.2 2 7 0']],
+  measure: [['path', 'M7 3H4v18h3M17 3h3v18h-3M8 12h8'], ['path', 'm12 8 1.1 2.8L16 12l-2.9 1.2L12 16l-1.1-2.8L8 12l2.9-1.2L12 8z']],
+  zoom: [['circle', '10.5 10.5 6.5'], ['path', 'm15.5 15.5 5 5M10.5 7.5v6M7.5 10.5h6']],
+  magnet: [['path', 'M5 14V9a7 7 0 0 1 14 0v5M5 14h4V9a3 3 0 0 1 6 0v5h4M5 14v2a7 7 0 0 0 14 0v-2']],
+  keep: [['path', 'm4 17 10-10 4 4-10 10H4v-4zM12 9l4 4']],
+  lock: [['path', 'M6 10h12v11H6zM8 10V7a4 4 0 0 1 8 0v3M12 14v3']],
+  unlock: [['path', 'M6 10h12v11H6zM8 10V7a4 4 0 0 1 7-2M12 14v3']],
+  hide: [['path', 'M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM4 20 20 4']],
+  show: [['path', 'M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6z'], ['circle', '12 12 2.5']],
+  undo: [['path', 'M9 7 4 12l5 5M4 12h9a6 6 0 0 1 6 6']],
+  clear: [['path', 'M4 7h16M9 7V4h6v3M7 7l1 14h8l1-14M10 10v8M14 10v8']]
+}
+
+const DrawingToolbarIcon = {
+  name: 'DrawingToolbarIcon',
+  functional: true,
+  props: { name: { type: String, default: '' } },
+  render (h, { props }) {
+    const iconAliases = {
+      select: 'cursor',
+line: 'trend',
+rise: 'fibonacci',
+fall: 'fibonacci',
+      'deployment-unit': 'patterns',
+'line-chart': 'forecast',
+'bar-chart': 'forecast',
+      border: 'shapes',
+'font-size': 'annotations',
+smile: 'icons',
+      'column-height': 'measure',
+'column-width': 'measure',
+'zoom-in': 'zoom',
+      pushpin: 'magnet',
+edit: 'keep',
+'eye-invisible': 'hide',
+eye: 'show',
+      delete: 'clear',
+minus: 'trend',
+'arrow-right': 'trend',
+scan: 'shapes',
+      retweet: 'shapes',
+'file-text': 'annotations',
+dollar: 'measure',
+tag: 'annotations',
+      'caret-up': 'forecast',
+'caret-down': 'forecast',
+highlight: 'shapes',
+      'check-circle': 'icons',
+heart: 'icons',
+fire: 'icons',
+star: 'icons',
+rocket: 'forecast',
+      warning: 'annotations',
+flag: 'annotations',
+aim: 'measure',
+table: 'annotations',
+      message: 'annotations',
+picture: 'annotations',
+bulb: 'icons'
+    }
+    const key = DRAWING_ICON_SHAPES[props.name] ? props.name : (iconAliases[props.name] || 'trend')
+    const children = DRAWING_ICON_SHAPES[key].map(([tag, value]) => {
+      if (tag === 'path') return h('path', { attrs: { d: value } })
+      const [cx, cy, r] = value.split(' ').map(Number)
+      return h('circle', { attrs: { cx, cy, r } })
+    })
+    return h('svg', { class: 'drawing-tool-icon', attrs: { viewBox: '0 0 24 24', 'aria-hidden': 'true' } }, children)
+  }
+}
+
 export default {
   name: 'KlineChart',
+  components: { DrawingToolbarIcon },
   props: {
     symbol: {
       type: String,
@@ -390,7 +613,7 @@ export default {
       default: null
     }
   },
-  emits: ['retry', 'price-change', 'load', 'indicator-toggle', 'indicators-updated'],
+  emits: ['retry', 'price-change', 'load', 'indicator-toggle', 'indicators-updated', 'context-action'],
   setup (props, { emit }) {
     const klineData = shallowRef([])
     const loading = ref(false)
@@ -553,7 +776,7 @@ export default {
       return Math.floor(requestedTime > 100000000000 ? requestedTime / 1000 : requestedTime)
     }
 
-    const calcPricePrecision = (data) => inferMarketPricePrecision(data, props.market)
+    const calcPricePrecision = (data) => inferMarketPricePrecision(data, props.market, props.symbol)
 
     const formatPrice = (v) => {
       return (Number(v) || 0).toFixed(pricePrecision.value)
@@ -742,6 +965,26 @@ export default {
     let activeIndicatorOverlayGroupId = ''
     let renderingIndicatorOverlayGroupId = ''
     const activeDrawingTool = ref(null)
+    const activeDrawingGroup = ref(null)
+    const cursorStyle = ref('cross')
+    const cursorToolMenuOpen = ref(false)
+    const valuesTooltipOnLongPress = ref(true)
+    const magnetEnabled = ref(false)
+    const keepDrawing = ref(false)
+    const drawingsLocked = ref(false)
+    const drawingsHidden = ref(false)
+    const drawingCanUndo = ref(false)
+    const drawingCanRedo = ref(false)
+    const drawingCanPaste = ref(Boolean(typeof window !== 'undefined' && window.localStorage.getItem('quantdinger.chart.drawing-clipboard.v1')))
+    const contextMenuController = new ChartContextMenuController()
+    const contextMenuTarget = ref(null)
+    const contextMenuPosition = reactive({ x: 0, y: 0 })
+    const contextPanelVisible = ref(false)
+    const contextPanelType = ref('')
+    const chartTemplateName = ref('My chart template')
+    const lockedCursorOverlayId = ref('')
+    let drawingStorageKey = createDrawingStorageKey(props)
+    let restoredDrawingStorageKey = ''
     let shiftMeasurePointerDownHandler = null
 
     const removeSignalOverlayBatch = (ids) => {
@@ -885,27 +1128,70 @@ export default {
 
     const { proxy } = getCurrentInstance()
 
-    const drawingTools = computed(() => [
-      {
-        name: 'measure',
-        title: proxy.$t('dashboard.indicator.drawing.measure'),
-        hint: proxy.$t('dashboard.indicator.drawing.measureHint'),
-        icon: 'column-height'
-      },
-      { name: 'line', title: proxy.$t('dashboard.indicator.drawing.line'), icon: 'line' },
-      { name: 'horizontalLine', title: proxy.$t('dashboard.indicator.drawing.horizontalLine'), icon: 'minus' },
-      { name: 'horizontalRay', title: proxy.$t('dashboard.indicator.drawing.horizontalRay'), icon: 'arrow-right' },
-      { name: 'horizontalSegment', title: proxy.$t('dashboard.indicator.drawing.horizontalSegment'), icon: 'minus' },
-      { name: 'verticalLine', title: proxy.$t('dashboard.indicator.drawing.verticalLine'), icon: 'column-width' },
-      { name: 'ray', title: proxy.$t('dashboard.indicator.drawing.ray'), icon: 'arrow-right' },
-      { name: 'arrow', title: proxy.$t('dashboard.indicator.drawing.arrow'), icon: 'arrow-right' },
-      { name: 'straightLine', title: proxy.$t('dashboard.indicator.drawing.straightLine'), icon: 'menu' },
-      { name: 'parallelStraightLine', title: proxy.$t('dashboard.indicator.drawing.parallelLine'), icon: 'menu' },
-      { name: 'rectangle', title: proxy.$t('dashboard.indicator.drawing.rectangle'), icon: 'border' },
-      { name: 'priceLine', title: proxy.$t('dashboard.indicator.drawing.priceLine'), icon: 'dollar' },
-      { name: 'priceChannelLine', title: proxy.$t('dashboard.indicator.drawing.priceChannel'), icon: 'border' },
-      { name: 'fibonacciLine', title: proxy.$t('dashboard.indicator.drawing.fibonacciLine'), icon: 'rise' }
+    const cursorTools = computed(() => [
+      { id: 'cross', icon: 'cursorCross', title: proxy.$t('dashboard.indicator.drawing.cursorCross') },
+      { id: 'horizontal', icon: 'cursorHorizontal', title: proxy.$t('dashboard.indicator.drawing.cursorHorizontal') },
+      { id: 'vertical', icon: 'cursorVertical', title: proxy.$t('dashboard.indicator.drawing.cursorVertical') },
+      { id: 'dot', icon: 'cursorDot', title: proxy.$t('dashboard.indicator.drawing.cursorDot') },
+      { id: 'arrow', icon: 'cursorArrow', title: proxy.$t('dashboard.indicator.drawing.cursorArrow') }
     ])
+    const cursorActions = computed(() => [
+      { id: 'demonstration', icon: 'cursorDemo', title: proxy.$t('dashboard.indicator.drawing.cursorDemonstration') },
+      { id: 'magic', icon: 'cursorMagic', title: proxy.$t('dashboard.indicator.drawing.cursorMagic') }
+    ])
+    const cursorIconName = computed(() => {
+      const cursor = [...cursorTools.value, ...cursorActions.value].find(item => item.id === cursorStyle.value)
+      return cursor?.icon || (cursorStyle.value === 'eraser' ? 'eraser' : 'cursorCross')
+    })
+    const cursorToolTitle = computed(() => {
+      const cursor = [...cursorTools.value, ...cursorActions.value].find(item => item.id === cursorStyle.value)
+      const title = cursor?.title || (cursorStyle.value === 'eraser' ? proxy.$t('dashboard.indicator.drawing.eraser') : '')
+      return `${proxy.$t('dashboard.indicator.drawing.cursor')}: ${title}`
+    })
+
+    const drawingTools = computed(() => DRAWING_TOOL_DEFINITIONS.map(definition => ({
+      ...definition,
+      title: proxy.$t(`dashboard.indicator.drawing.${definition.name}`),
+      hint: definition.name === 'measure' ? proxy.$t('dashboard.indicator.drawing.measureHint') : ''
+    })))
+
+    const drawingToolGroups = computed(() => {
+      return DRAWING_GROUPS.map(definition => ({
+        ...definition,
+        title: proxy.$t(definition.titleKey)
+      })).map(group => ({
+        ...group,
+        tools: drawingTools.value.filter(tool => (DRAWING_GROUP_ALIASES[tool.group] || tool.group) === group.id)
+      }))
+    })
+
+    const contextMenuCommands = computed(() => CHART_CONTEXT_COMMANDS.map(command => {
+      const target = contextMenuTarget.value
+      const price = target && target.price != null ? formatContextPrice(target.price) : ''
+      const args = { symbol: props.symbol, price, count: command.id === 'remove-drawings' ? addedDrawingOverlayIds.value.length : activePresetIndicators.value.length }
+      return {
+        ...command,
+        label: command.id === 'lock-cursor'
+          ? proxy.$t(`dashboard.indicator.chartContext.${lockedCursorOverlayId.value ? 'unlock-cursor' : 'lock-cursor'}`)
+          : proxy.$t(`dashboard.indicator.chartContext.${command.id}`, args),
+        disabled: (command.id === 'copy-price' && (!target || target.price == null)) ||
+          (command.id === 'copy-drawing' && addedDrawingOverlayIds.value.length === 0) ||
+          (command.id === 'lock-cursor' && (!target || target.timestamp == null || target.price == null)) ||
+          (command.id === 'paste-drawing' && !drawingCanPaste.value) ||
+          (command.id === 'buy-limit' && (!target || target.price == null)) ||
+          (command.id === 'sell-limit' && (!target || target.price == null)) ||
+          (command.id === 'remove-drawings' && addedDrawingOverlayIds.value.length === 0) ||
+          (command.id === 'remove-indicators' && activePresetIndicators.value.length === 0)
+      }
+    }))
+
+    const contextTableRows = computed(() => klineData.value.slice(-120).reverse())
+
+    const contextPanelTitle = computed(() => {
+      if (contextPanelType.value === 'table') return proxy.$t('dashboard.indicator.chartContext.table-view')
+      if (contextPanelType.value === 'objects') return proxy.$t('dashboard.indicator.chartContext.object-tree')
+      return proxy.$t('dashboard.indicator.chartContext.save-template')
+    })
 
     const indicatorButtons = ref([
       {
@@ -1223,89 +1509,273 @@ export default {
       return props.activeIndicators.some(ind => ind.id === indicatorId)
     }
 
-    const selectDrawingTool = (toolName) => {
-      if (!chartRef.value) {
-        return
-      }
+    const persistDrawings = (records) => {
+      if (drawingStorageKey) writeDrawingRecords(drawingStorageKey, Array.isArray(records) ? records : [])
+    }
 
-      const toolMap = {
-        line: 'segment',
-        horizontalLine: 'horizontalStraightLine',
-        horizontalRay: 'horizontalRayLine',
-        horizontalSegment: 'horizontalSegment',
-        verticalLine: 'verticalStraightLine',
-        ray: 'rayLine',
-        arrow: 'qdArrow',
-        straightLine: 'straightLine',
-        parallelStraightLine: 'parallelStraightLine',
-        rectangle: 'qdRectangle',
-        priceLine: 'priceLine',
-        priceChannelLine: 'priceChannelLine',
-        fibonacciLine: 'fibonacciLine',
-        measure: 'priceRangeMeasure'
-      }
+    const drawingController = new ChartDrawingController({
+      adapter: new KlineChartDrawingAdapter({
+        getChart: () => chartRef.value,
+        getMeasureStyles: () => getMeasureOverlayTheme()
+      }),
+      onStateChange: (state) => {
+        activeDrawingTool.value = state.activeTool
+        keepDrawing.value = state.keepDrawing
+        magnetEnabled.value = state.magnetEnabled
+        drawingsLocked.value = state.locked
+        drawingsHidden.value = state.hidden
+        drawingCanUndo.value = state.canUndo
+        drawingCanRedo.value = state.canRedo
+        drawingCanPaste.value = state.canPaste
+        addedDrawingOverlayIds.value = state.overlayIds
+        lockedCursorOverlayId.value = state.overlayIds.find(id => {
+          const overlay = chartRef.value && chartRef.value.getOverlayById ? chartRef.value.getOverlayById(id) : null
+          return overlay?.extendData?.drawingTool === 'cursorLock'
+        }) || ''
+      },
+      onChange: persistDrawings
+    })
 
-      const overlayName = toolMap[toolName] || toolName
+    const restoreDrawings = () => {
+      if (!chartRef.value || !drawingStorageKey || restoredDrawingStorageKey === drawingStorageKey) return
+      drawingController.restore(readDrawingRecords(drawingStorageKey))
+      restoredDrawingStorageKey = drawingStorageKey
+    }
 
-      if (activeDrawingTool.value === toolName) {
-        activeDrawingTool.value = null
-        try {
-          if (typeof chartRef.value.overrideOverlay === 'function') {
-            chartRef.value.overrideOverlay(null)
-          }
-        } catch (e) {
-        }
-        return
-      }
+    const closeChartContextMenu = () => {
+      contextMenuController.close()
+      contextMenuTarget.value = null
+    }
 
-      activeDrawingTool.value = toolName
+    const openChartContextMenu = (event) => {
+      const target = createChartContextTarget(event, chartContainerRef.value, chartRef.value)
+      if (!target) return
+      drawingCanPaste.value = Boolean(readChartDrawingClipboard())
+      contextMenuTarget.value = contextMenuController.open(target)
+      contextMenuPosition.x = Math.max(8, Math.min(target.x, window.innerWidth - 340))
+      contextMenuPosition.y = Math.max(8, Math.min(target.y, window.innerHeight - 440))
+    }
 
+    const formatContextPrice = (value) => {
+      const number = Number(value)
+      return Number.isFinite(number) ? number.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: pricePrecision.value }) : '—'
+    }
+
+    const formatContextTime = (value) => {
+      const time = Number(value)
+      return Number.isFinite(time) ? new Date(time).toLocaleString() : '—'
+    }
+
+    const resetChartView = () => {
+      const chart = chartRef.value
+      if (!chart) return
+      if (typeof chart.setBarSpace === 'function') chart.setBarSpace(8)
+      if (typeof chart.setOffsetRightDistance === 'function') chart.setOffsetRightDistance(64)
+      if (typeof chart.scrollToRealTime === 'function') chart.scrollToRealTime(150)
+    }
+
+    const copyContextPrice = async () => {
+      const price = contextMenuTarget.value?.price
+      if (price == null) return
+      const value = String(price)
       try {
-        const overlayConfig = {
-          name: overlayName,
-          lock: false,
-          extendData: {
-            isDrawing: true
-          }
-        }
-        if (overlayName === 'priceRangeMeasure') {
-          overlayConfig.styles = getMeasureOverlayTheme()
-        }
-        const overlayId = chartRef.value.createOverlay(overlayConfig)
-        if (overlayId) {
-          addedDrawingOverlayIds.value.push(overlayId)
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(value)
         } else {
-          console.warn(`Failed to create overlay: ${overlayName}. Make sure the overlay is registered.`)
-          activeDrawingTool.value = null
+          const input = document.createElement('textarea')
+          input.value = value
+          input.style.position = 'fixed'
+          input.style.opacity = '0'
+          document.body.appendChild(input)
+          input.select()
+          document.execCommand('copy')
+          input.remove()
         }
-      } catch (err) {
-        console.error(`Error selecting drawing tool ${toolName} (${overlayName}):`, err)
-        activeDrawingTool.value = null
+        proxy.$message.success(proxy.$t('dashboard.indicator.chartContext.price-copied'))
+      } catch (_) {
+        proxy.$message.error(proxy.$t('dashboard.indicator.chartContext.copy-failed'))
       }
     }
 
-    const clearAllDrawings = () => {
-      if (!chartRef.value) return
+    const getDrawingObjectLabel = (id) => {
+      const overlay = chartRef.value && chartRef.value.getOverlayById ? chartRef.value.getOverlayById(id) : null
+      const tool = overlay?.extendData?.drawingTool
+      return tool ? proxy.$t(`dashboard.indicator.drawing.${tool}`) : (overlay?.name || proxy.$t('dashboard.indicator.drawing.drawing'))
+    }
 
+    const removeDrawingFromTree = (id) => drawingController.deleteDrawing(id)
+
+    const saveChartTemplate = () => {
+      const key = `quantdinger.chart.template.v1:${encodeURIComponent(String(props.userId || 'local'))}:${encodeURIComponent(chartTemplateName.value.trim() || 'default')}`
+      const template = {
+        symbol: props.symbol,
+        market: props.market,
+        timeframe: props.timeframe,
+        candleType: props.candleType,
+        indicators: (props.activeIndicators || []).map(indicator => ({ id: indicator.id, params: indicator.params || {}, visible: indicator.visible !== false }))
+      }
       try {
-        addedDrawingOverlayIds.value.forEach(overlayId => {
-          try {
-            if (typeof chartRef.value.removeOverlay === 'function') {
-              chartRef.value.removeOverlay(overlayId)
-            } else if (typeof chartRef.value.removeOverlayById === 'function') {
-              chartRef.value.removeOverlayById(overlayId)
+        window.localStorage.setItem(key, JSON.stringify(template))
+        contextPanelVisible.value = false
+        proxy.$message.success(proxy.$t('dashboard.indicator.chartContext.template-saved'))
+      } catch (_) {
+        proxy.$message.error(proxy.$t('dashboard.indicator.chartContext.template-save-failed'))
+      }
+    }
+
+    const executeChartContextCommand = (commandId) => {
+      const target = contextMenuTarget.value
+      closeChartContextMenu()
+      switch (commandId) {
+        case 'reset-view':
+          resetChartView()
+          break
+        case 'copy-price':
+          copyContextPrice()
+          break
+        case 'copy-drawing':
+          if (drawingController.copyLastDrawing()) proxy.$message.success(proxy.$t('dashboard.indicator.chartContext.drawing-copied'))
+          else proxy.$message.info(proxy.$t('dashboard.indicator.chartContext.no-drawing-to-copy'))
+          break
+        case 'paste-drawing':
+          if (drawingController.pasteDrawing()) proxy.$message.success(proxy.$t('dashboard.indicator.chartContext.drawing-pasted'))
+          break
+        case 'lock-cursor':
+          if (lockedCursorOverlayId.value) {
+            drawingController.deleteDrawing(lockedCursorOverlayId.value)
+            lockedCursorOverlayId.value = ''
+          } else if (target && target.timestamp != null && target.price != null) {
+            lockedCursorOverlayId.value = drawingController.addRecord({
+              name: 'verticalStraightLine',
+              points: [{ timestamp: target.timestamp, value: target.price }],
+              lock: true,
+              visible: true,
+              mode: 'normal',
+              extendData: { drawingTool: 'cursorLock', isDrawing: false }
+            }) || ''
+          }
+          break
+        case 'buy-limit':
+        case 'sell-limit':
+          emit('context-action', { action: 'prepare-limit-order', side: commandId === 'buy-limit' ? 'buy' : 'sell', price: target?.price, symbol: props.symbol, market: props.market, timeframe: props.timeframe })
+          break
+        case 'table-view':
+          contextPanelType.value = 'table'
+          contextPanelVisible.value = true
+          break
+        case 'object-tree':
+          contextPanelType.value = 'objects'
+          contextPanelVisible.value = true
+          break
+        case 'save-template':
+          contextPanelType.value = 'template'
+          chartTemplateName.value = 'My chart template'
+          contextPanelVisible.value = true
+          break
+        case 'remove-drawings':
+          clearAllDrawings()
+          break
+        case 'remove-indicators':
+          activePresetIndicators.value.slice().forEach(indicator => removeIndicatorInstance(indicator))
+          if (volumeVisible.value) toggleVolumePane()
+          break
+        default:
+          break
+      }
+    }
+
+    const handleChartContextKeydown = (event) => {
+      if (event.key === 'Escape') {
+        closeChartContextMenu()
+        return
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v' && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
+        if (drawingController.pasteDrawing()) event.preventDefault()
+      }
+    }
+
+    const selectDrawingTool = (toolName) => {
+      activeDrawingGroup.value = null
+      if (chartRef.value) drawingController.select(toolName)
+    }
+
+    const selectCursorTool = (style = cursorStyle.value) => {
+      cursorStyle.value = style
+      cursorToolMenuOpen.value = false
+      activeDrawingGroup.value = null
+      drawingController.cancel()
+      applyCursorChartStyle()
+    }
+
+    const applyCursorChartStyle = () => {
+      if (chartRef.value && typeof chartRef.value.setStyles === 'function') {
+        const style = cursorStyle.value
+        const horizontalVisible = ['cross', 'horizontal'].includes(style)
+        const verticalVisible = ['cross', 'vertical'].includes(style)
+        chartRef.value.setStyles({
+          crosshair: {
+            show: horizontalVisible || verticalVisible,
+            horizontal: {
+              show: horizontalVisible,
+              text: { show: valuesTooltipOnLongPress.value }
+            },
+            vertical: {
+              show: verticalVisible,
+              text: { show: valuesTooltipOnLongPress.value }
             }
-          } catch (err) {
           }
         })
-        addedDrawingOverlayIds.value = []
-        activeDrawingTool.value = null
-
-        if (typeof chartRef.value.overrideOverlay === 'function') {
-          chartRef.value.overrideOverlay(null)
-        }
-      } catch (err) {
       }
+    }
+
+    const toggleValuesTooltipOnLongPress = () => {
+      valuesTooltipOnLongPress.value = !valuesTooltipOnLongPress.value
+      applyCursorChartStyle()
+    }
+
+    const toggleCursorToolMenu = () => {
+      activeDrawingGroup.value = null
+      cursorToolMenuOpen.value = !cursorToolMenuOpen.value
+    }
+
+    const toggleDrawingsLocked = () => {
+      drawingController.toggleFlag('locked')
+    }
+
+    const toggleDrawingsHidden = () => {
+      drawingController.toggleFlag('hidden')
+    }
+
+    const toggleMagnet = () => {
+      drawingController.toggleFlag('magnetEnabled')
+    }
+
+    const toggleKeepDrawing = () => {
+      drawingController.toggleFlag('keepDrawing')
+    }
+
+    const zoomChartIn = () => {
+      const chart = chartRef.value
+      if (!chart) return
+      if (typeof chart.zoomAtCoordinate === 'function') {
+        const rect = chartRootEl.value?.getBoundingClientRect()
+        chart.zoomAtCoordinate(1.2, rect ? { x: rect.width / 2, y: rect.height / 2 } : undefined, 120)
+      } else if (typeof chart.getBarSpace === 'function' && typeof chart.setBarSpace === 'function') {
+        chart.setBarSpace(Math.min(50, chart.getBarSpace() * 1.2))
+      }
+    }
+
+    const undoDrawing = () => drawingController.undo()
+    const redoDrawing = () => drawingController.redo()
+
+    const clearAllDrawings = () => {
+      if (!chartRef.value) return
+      activeDrawingGroup.value = null
+      drawingController.clear()
+    }
+
+    const toggleDrawingToolGroup = (groupId) => {
+      activeDrawingGroup.value = activeDrawingGroup.value === groupId ? null : groupId
     }
 
     const toggleIndicator = (indicator) => {
@@ -2827,6 +3297,26 @@ registerOverlay({
     })
 
     registerOverlay({
+      name: 'qdCrosshair',
+      totalStep: 1,
+      lock: false,
+      needDefaultPointFigure: false,
+      needDefaultXAxisFigure: false,
+      needDefaultYAxisFigure: false,
+      createPointFigures: ({ coordinates, bounding }) => {
+        if (!coordinates[0] || !bounding) return []
+        const point = coordinates[0]
+        const styles = { style: 'stroke', color: '#5b8cff', size: 1, dashedValue: [4, 3] }
+        return [
+          { type: 'line', attrs: { coordinates: [{ x: 0, y: point.y }, { x: bounding.width, y: point.y }] }, styles },
+          { type: 'line', attrs: { coordinates: [{ x: point.x, y: 0 }, { x: point.x, y: bounding.height }] }, styles }
+        ]
+      }
+    })
+
+    registerKlineDrawingOverlays(registerOverlay, () => chartRef.value)
+
+    registerOverlay({
       name: 'priceRangeMeasure',
       totalStep: 3,
       lock: false,
@@ -3708,20 +4198,8 @@ registerOverlay({
         if (container && !shiftMeasurePointerDownHandler) {
           shiftMeasurePointerDownHandler = (e) => {
             if (e.button !== 0 || !e.shiftKey || !chartRef.value) return
-            if (activeDrawingTool.value && activeDrawingTool.value !== 'measure') return
-            if (activeDrawingTool.value === 'measure') return
-
-            activeDrawingTool.value = 'measure'
-            try {
-              const overlayId = chartRef.value.createOverlay({
-                name: 'priceRangeMeasure',
-                lock: false,
-                styles: getMeasureOverlayTheme()
-              })
-              if (overlayId) {
-                addedDrawingOverlayIds.value.push(overlayId)
-              }
-            } catch (err) {}
+            if (activeDrawingTool.value) return
+            try { drawingController.select('measure') } catch (_) {}
           }
           container.addEventListener('pointerdown', shiftMeasurePointerDownHandler, true)
         }
@@ -3730,6 +4208,7 @@ registerOverlay({
           chartRef.value.subscribeAction('onDataReady', () => {
             scheduleSyncVolumePaneLayout()
             renderQuickTradePositionOverlays()
+            restoreDrawings()
             const rows = typeof chartRef.value.getDataList === 'function' ? chartRef.value.getDataList() : []
             emit('load', { barCount: Array.isArray(rows) ? rows.length : 0 })
           })
@@ -3737,53 +4216,23 @@ registerOverlay({
 
         if (chartRef.value && typeof chartRef.value.subscribeAction === 'function') {
           chartRef.value.subscribeAction('onOverlayCreated', (overlay) => {
-            if (activeDrawingTool.value && overlay && overlay.id) {
-              const toolMap = {
-                line: 'segment',
-                horizontalLine: 'horizontalStraightLine',
-                horizontalRay: 'horizontalRayLine',
-                horizontalSegment: 'horizontalSegment',
-                verticalLine: 'verticalStraightLine',
-                ray: 'rayLine',
-                arrow: 'qdArrow',
-                straightLine: 'straightLine',
-                parallelStraightLine: 'parallelStraightLine',
-                rectangle: 'qdRectangle',
-                priceLine: 'priceLine',
-                priceChannelLine: 'priceChannelLine',
-                fibonacciLine: 'fibonacciLine',
-                measure: 'priceRangeMeasure'
-              }
-              const expectedOverlayName = toolMap[activeDrawingTool.value]
-
-              if (expectedOverlayName === 'priceRangeMeasure') {
-                return
-              }
-              if (!overlay.name || overlay.name === expectedOverlayName) {
-                addedDrawingOverlayIds.value.push(overlay.id)
-                activeDrawingTool.value = null
-                try {
-                  if (typeof chartRef.value.overrideOverlay === 'function') {
-                    chartRef.value.overrideOverlay(null)
-                  }
-                } catch (e) {
-                }
-              }
-            }
+            if (overlay && overlay.id && activeDrawingTool.value) drawingController.track(overlay.id)
           })
 
           if (typeof chartRef.value.subscribeAction === 'function') {
             try {
               chartRef.value.subscribeAction('onOverlayComplete', (overlay) => {
                 if (activeDrawingTool.value && overlay && overlay.id) {
+                  if (['longPosition', 'shortPosition'].includes(activeDrawingTool.value)) {
+                    drawingController.adapter?.finalizePositionTool?.(overlay.id)
+                  }
                   if (activeDrawingTool.value === 'measure') {
                     const points = overlay.points || []
                     if (points.length < 2 || !points[0] || !points[1]) {
                       return
                     }
                   }
-                  addedDrawingOverlayIds.value.push(overlay.id)
-                  activeDrawingTool.value = null
+                  drawingController.complete(overlay.id)
                 }
               })
             } catch (e) {
@@ -3791,10 +4240,7 @@ registerOverlay({
           }
 
           chartRef.value.subscribeAction('onOverlayRemoved', (overlayId) => {
-            const index = addedDrawingOverlayIds.value.indexOf(overlayId)
-            if (index > -1) {
-              addedDrawingOverlayIds.value.splice(index, 1)
-            }
+            drawingController.remove(overlayId)
           })
         }
 
@@ -4150,6 +4596,7 @@ registerOverlay({
           }
         }
       })
+      applyCursorChartStyle()
     }
 
     const CUSTOM_INDICATOR_RENDER_VERSION = 'r19'
@@ -6425,6 +6872,13 @@ registerOverlay({
         Array.isArray(props.initialRows) && props.initialRows.length ? props.initialRows[props.initialRows.length - 1].time : null
       ],
       () => {
+        const nextDrawingKey = createDrawingStorageKey(props)
+        if (drawingStorageKey !== nextDrawingKey) {
+          persistDrawings(drawingController.records())
+          drawingController.clear({ persist: false })
+          drawingStorageKey = nextDrawingKey
+          restoredDrawingStorageKey = ''
+        }
         if (props.symbol) loadKlineData()
       },
       { immediate: true }
@@ -6485,6 +6939,7 @@ registerOverlay({
     })
 
     onMounted(async () => {
+      window.addEventListener('keydown', handleChartContextKeydown)
       await nextTick()
       if (props.theme && (props.theme === 'dark' || props.theme === 'light')) {
         chartTheme.value = props.theme
@@ -6724,6 +7179,8 @@ registerOverlay({
     }
 
     onBeforeUnmount(() => {
+      window.removeEventListener('keydown', handleChartContextKeydown)
+      closeChartContextMenu()
       stopRealtime()
       wsClient = null
       if (realtimeChartRafId != null) {
@@ -6811,9 +7268,51 @@ registerOverlay({
       removeIndicatorInstance,
       toggleIndicatorVisibility,
       drawingTools,
+      drawingToolGroups,
       activeDrawingTool,
+      activeDrawingGroup,
+      cursorStyle,
+      cursorToolMenuOpen,
+      cursorTools,
+      cursorActions,
+      cursorIconName,
+      cursorToolTitle,
+      valuesTooltipOnLongPress,
+      toggleValuesTooltipOnLongPress,
       selectDrawingTool,
+      selectCursorTool,
+      toggleCursorToolMenu,
+      toggleDrawingsLocked,
+      toggleDrawingsHidden,
+      toggleMagnet,
+      toggleKeepDrawing,
+      zoomChartIn,
+      drawingCanUndo,
+      drawingCanRedo,
+      undoDrawing,
+      redoDrawing,
+      magnetEnabled,
+      keepDrawing,
+      drawingsLocked,
+      drawingsHidden,
+      toggleDrawingToolGroup,
       clearAllDrawings,
+      contextMenuTarget,
+      contextMenuPosition,
+      contextMenuCommands,
+      contextPanelVisible,
+      contextPanelType,
+      contextPanelTitle,
+      contextTableRows,
+      chartTemplateName,
+      openChartContextMenu,
+      closeChartContextMenu,
+      executeChartContextCommand,
+      formatContextPrice,
+      formatContextTime,
+      getDrawingObjectLabel,
+      removeDrawingFromTree,
+      saveChartTemplate,
       addedSignalOverlayIds,
       addedBacktestOverlayIds,
       addedQuickTradeOverlayIds,
@@ -6876,8 +7375,8 @@ registerOverlay({
   padding: 6px 3px;
   gap: 2px;
   z-index: 10;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: visible;
+  position: relative;
 }
 
 .chart-left.theme-dark .drawing-toolbar {
@@ -6897,12 +7396,172 @@ registerOverlay({
   color: #666;
   font-size: 16px;
   user-select: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.drawing-tool-group {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+}
+
+.drawing-tool-group__trigger {
+  font: inherit;
+}
+
+.drawing-cursor-group {
+  z-index: 41;
+}
+
+.drawing-cursor-chevron {
+  position: absolute;
+  right: 3px;
+  bottom: 4px;
+  width: 4px;
+  height: 4px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.8;
+}
+
+.drawing-cursor-menu {
+  width: 258px;
+  max-height: 72vh;
+  overflow-y: auto;
+}
+
+.drawing-cursor-menu__separator {
+  height: 1px;
+  margin: 7px 0;
+  background: #e8e8e8;
+}
+
+.chart-left.theme-dark .drawing-cursor-menu__separator {
+  background: #363a45;
+}
+
+.drawing-cursor-menu__toggle {
+  justify-content: space-between;
+}
+
+.drawing-cursor-menu__switch {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  flex: 0 0 38px;
+  border-radius: 12px;
+  background: #b8bbc2;
+  transition: background-color 0.18s ease;
+}
+
+.drawing-cursor-menu__switch::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  content: '';
+  transition: transform 0.18s ease;
+}
+
+.drawing-cursor-menu__switch.is-on {
+  background: #131722;
+}
+
+.drawing-cursor-menu__switch.is-on::after {
+  transform: translateX(16px);
+}
+
+.drawing-tool-flyout {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 0;
+  width: 232px;
+  max-height: 560px;
+  max-height: 72vh;
+  overflow-y: auto;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid #e0e3eb;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(20, 26, 36, 0.18);
+  z-index: 40;
+}
+
+.chart-left.theme-dark .drawing-tool-flyout {
+  background: #1e222d;
+  border-color: #363a45;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+}
+
+.drawing-tool-flyout__title {
+  padding: 7px 9px 8px;
+  color: #787b86;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  border-bottom: 1px solid #eceff4;
+  margin-bottom: 4px;
+}
+
+.chart-left.theme-dark .drawing-tool-flyout__title {
+  color: #9ba1ad;
+  border-bottom-color: #363a45;
+}
+
+.drawing-tool-flyout__item {
+  width: 100%;
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #434651;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  transition: background-color 120ms ease, color 120ms ease, transform 120ms ease;
+}
+
+.drawing-tool-flyout__item:hover,
+.drawing-tool-flyout__item.active {
+  background: #f0f3fa;
+  color: #2962ff;
+}
+
+.drawing-tool-flyout__item:hover {
+  transform: translateX(2px);
+}
+
+.chart-left.theme-dark .drawing-tool-flyout__item {
+  color: #d1d4dc;
+}
+
+.chart-left.theme-dark .drawing-tool-flyout__item:hover,
+.chart-left.theme-dark .drawing-tool-flyout__item.active {
+  background: #252b3a;
+  color: #7aa2ff;
+}
+
+.drawing-tool-flyout__check {
+  margin-left: auto;
 }
 
 .drawing-tool-icon {
-  width: 19px;
-  height: 19px;
+  width: 20px;
+  height: 20px;
   display: block;
+  flex: 0 0 20px;
   overflow: visible;
   stroke: currentColor;
   stroke-width: 1.5;
@@ -6912,8 +7571,9 @@ registerOverlay({
 }
 
 .drawing-tool-icon circle {
-  fill: currentColor;
-  stroke: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
 }
 
 .drawing-tool-icon text {
@@ -6933,8 +7593,9 @@ registerOverlay({
 }
 
 .drawing-tool-btn:hover {
-  background: #f0f3fa;
-  color: #2962ff;
+  background: #f0f0f0;
+  color: #131722;
+  box-shadow: none;
 }
 
 .chart-left.theme-dark .drawing-tool-btn:hover {
@@ -6943,20 +7604,28 @@ registerOverlay({
 }
 
 .drawing-tool-btn.active {
-  background: #e8f0ff;
-  color: #2962ff;
+  background: #e8e8e8;
+  color: #131722;
   border: 1px solid transparent;
 }
 
 .chart-left.theme-dark .drawing-tool-btn.active {
-  background: #252525;
-  color: #5b8cff;
+  background: #2b2b2b;
+  color: #d1d4dc;
   border-color: transparent;
 }
 
 .drawing-toolbar .ant-divider-vertical {
-  margin: 8px 0;
-  height: 20px;
+  width: 20px;
+  min-width: 20px;
+  height: 0;
+  margin: 7px 0;
+  border-top: 1px solid #e0e3eb;
+  border-left: 0;
+}
+
+.chart-left.theme-dark .drawing-toolbar .ant-divider-vertical {
+  border-top-color: #343840;
 }
 
 .indicator-toolbar {
@@ -7414,6 +8083,46 @@ registerOverlay({
   -webkit-overflow-scrolling: touch;
   overflow: hidden;
 
+  &.kline-chart-container--cursor-cross,
+  &.kline-chart-container--cursor-cross * {
+    cursor: crosshair !important;
+  }
+
+  &.kline-chart-container--cursor-horizontal,
+  &.kline-chart-container--cursor-horizontal * {
+    cursor: ns-resize !important;
+  }
+
+  &.kline-chart-container--cursor-vertical,
+  &.kline-chart-container--cursor-vertical * {
+    cursor: ew-resize !important;
+  }
+
+  &.kline-chart-container--cursor-dot,
+  &.kline-chart-container--cursor-dot * {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='3' fill='%23131722'/%3E%3C/svg%3E") 8 8, crosshair !important;
+  }
+
+  &.kline-chart-container--cursor-arrow,
+  &.kline-chart-container--cursor-arrow * {
+    cursor: default !important;
+  }
+
+  &.kline-chart-container--cursor-demonstration,
+  &.kline-chart-container--cursor-demonstration * {
+    cursor: pointer !important;
+  }
+
+  &.kline-chart-container--cursor-magic,
+  &.kline-chart-container--cursor-magic * {
+    cursor: copy !important;
+  }
+
+  &.kline-chart-container--cursor-eraser,
+  &.kline-chart-container--cursor-eraser * {
+    cursor: not-allowed !important;
+  }
+
   .theme-dark & {
     background: #141414;
   }
@@ -7586,7 +8295,11 @@ registerOverlay({
 
 @media (max-width: 768px) {
   .drawing-toolbar {
-    display: none;
+    display: flex;
+    width: 40px;
+    min-width: 40px;
+    padding: 6px 5px;
+    overflow: visible;
   }
 
   .indicator-toolbar {
@@ -7611,7 +8324,11 @@ registerOverlay({
 
 @media (max-width: 1200px) {
   .drawing-toolbar {
-    display: none;
+    display: flex;
+    width: 40px;
+    min-width: 40px;
+    padding: 6px 5px;
+    overflow: visible;
   }
 
   .indicator-toolbar {
@@ -7701,6 +8418,31 @@ registerOverlay({
 </style>
 
 <style lang="less">
+.drawing-tool-tooltip .ant-tooltip-inner {
+  max-width: 280px;
+  padding: 7px 10px;
+  color: #f0f3fa;
+  background: #1e222d;
+  border-radius: 4px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.24);
+  font-size: 12px;
+}
+
+.drawing-tool-tooltip .ant-tooltip-arrow::before {
+  background: #1e222d;
+}
+
+.drawing-tool-tooltip__name {
+  font-weight: 600;
+}
+
+.drawing-tool-tooltip__hint {
+  display: block;
+  margin-top: 3px;
+  color: #b2b5be;
+  font-size: 11px;
+}
+
 .chart-indicator-menu .ant-dropdown-menu {
   display: grid;
   grid-template-columns: repeat(2, minmax(150px, 1fr));
@@ -7748,6 +8490,135 @@ registerOverlay({
 .chart-indicator-menu--dark .ant-dropdown-menu-item:hover {
   color: #fff;
   background: #292c33;
+}
+
+.chart-context-menu {
+  position: fixed;
+  z-index: 1200;
+  width: 340px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  padding: 7px;
+  color: #202124;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.2);
+}
+
+.chart-context-menu__item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 9px;
+  gap: 12px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chart-context-menu__item:hover:not(:disabled) {
+  background: #f1f3f5;
+}
+
+.chart-context-menu__item--section {
+  margin-top: 5px;
+  padding-top: 10px;
+  border-top: 1px solid #eceef1;
+  border-radius: 0 0 5px 5px;
+}
+
+.chart-context-menu__item:disabled {
+  color: #a2a5ab;
+  cursor: not-allowed;
+}
+
+.chart-context-menu__item--danger {
+  color: #c53d45;
+}
+
+.chart-context-menu__item kbd {
+  margin-left: auto;
+  color: #85888e;
+  font: inherit;
+  font-size: 11px;
+}
+
+.chart-context-menu__footer {
+  margin-top: 5px;
+  padding: 8px 9px 3px;
+  color: #777b83;
+  border-top: 1px solid #eceef1;
+  font-size: 11px;
+}
+
+.chart-context-menu--dark {
+  color: #e2e4e9;
+  background: #1d1f24;
+  border-color: #36383f;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+.chart-context-menu--dark .chart-context-menu__item:hover:not(:disabled) {
+  background: #2a2d34;
+}
+
+.chart-context-menu--dark .chart-context-menu__footer {
+  color: #a6aab2;
+  border-color: #383b43;
+}
+
+.chart-context-menu--dark .chart-context-menu__item--section {
+  border-color: #383b43;
+}
+
+.chart-context-table-wrap {
+  max-height: 55vh;
+  overflow: auto;
+}
+
+.chart-context-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.chart-context-table th,
+.chart-context-table td {
+  padding: 7px 9px;
+  border-bottom: 1px solid #eceef1;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.chart-context-table th:first-child,
+.chart-context-table td:first-child {
+  text-align: left;
+}
+
+.chart-context-objects__section {
+  margin: 12px 0 5px;
+  color: #85888e;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.chart-context-objects__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 34px;
+  border-bottom: 1px solid #f0f1f3;
+}
+
+.chart-context-template-form {
+  display: flex;
+  gap: 10px;
 }
 
 @media (max-width: 640px) {

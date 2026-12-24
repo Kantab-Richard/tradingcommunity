@@ -1152,6 +1152,7 @@ export default {
     symbol: { type: String, default: '' },
     presetSide: { type: String, default: '' }, // 'buy' or 'sell', optionally prefilled from an AI signal
     presetPrice: { type: Number, default: 0 },
+    presetOrderType: { type: String, default: '' },
     source: { type: String, default: 'manual' }, // ai_radar / ai_analysis / indicator / manual
     marketType: { type: String, default: 'swap' }, // swap / spot
     availableMarketTypes: { type: Array, default: () => ['spot', 'swap'] },
@@ -1644,6 +1645,9 @@ export default {
     presetSide (val) {
       if (val) this.side = val
     },
+    presetOrderType (val) {
+      if (val === 'market' || val === 'limit') this.orderType = val
+    },
     orderType (value) {
       if (value === 'limit' && this.currentPrice > 0) this.limitPrice = this.currentPrice
     },
@@ -1850,6 +1854,7 @@ export default {
       // Initialize current symbol from prop
       this.currentSymbol = this.symbol || ''
       if (this.presetSide) this.side = this.presetSide
+      if (this.presetOrderType === 'market' || this.presetOrderType === 'limit') this.orderType = this.presetOrderType
       this.syncTradeModeFromProps()
       if (this.presetPrice > 0) {
         this.currentPrice = this.presetPrice

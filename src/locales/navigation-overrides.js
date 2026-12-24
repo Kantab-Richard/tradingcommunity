@@ -2,7 +2,7 @@ const messages = {
   'en-US': {
     'menu.dashboard.aiAssetAnalysis': 'AI Research',
     'menu.dashboard.community': 'Market',
-    'menu.dashboard.indicatorIde': 'Indicator',
+    'menu.dashboard.indicatorIde': 'Charts',
     'menu.dashboard.strategyIde': 'Strategy',
     'menu.dashboard.backtestCenter': 'Backtest',
     'menu.dashboard.strategyCenter': 'Live',

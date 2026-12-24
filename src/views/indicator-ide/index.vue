@@ -2,17 +2,6 @@
   <div class="indicator-ide" :class="{ 'theme-dark': isDarkTheme }">
     <!-- Main split panels -->
     <div ref="ideMain" class="ide-main" :class="{ 'is-workspace-resizing': workspaceResizing }">
-      <button
-        v-if="!codeDrawerVisible"
-        type="button"
-        class="ide-code-rail"
-        :title="$t('indicatorIde.showCode')"
-        :aria-label="$t('indicatorIde.showCode')"
-        @click="toggleCodeDrawer"
-      >
-        <a-icon type="code" class="ide-code-rail__icon" />
-        <a-icon type="right" class="ide-code-rail__arrow" />
-      </button>
       <!-- Left panel (collapsible drawer) -->
       <div
         v-show="codeDrawerVisible"
@@ -401,6 +390,19 @@
                           @click="toggleChartFullscreen"
                         ><a-icon :type="chartFullscreen ? 'fullscreen-exit' : 'fullscreen'" /></a-button>
                       </a-tooltip>
+                      <a-tooltip :title="$t('indicatorIde.toolbar.watchlist')">
+                        <a-button
+                          size="small"
+                          class="chart-panel-fs-btn"
+                          :aria-label="$t('indicatorIde.toolbar.watchlist')"
+                          @click="chartWatchlistVisible = !chartWatchlistVisible"
+                        >
+                          <svg class="ide-watchlist-bookmark-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M6.25 3.75h11.5a1 1 0 0 1 1 1v15.5L12 16.1l-6.75 4.15V4.75a1 1 0 0 1 1-1Z" />
+                            <path d="M8.75 8h6.5M8.75 11h6.5" />
+                          </svg>
+                        </a-button>
+                      </a-tooltip>
                       <a-dropdown
                         :trigger="['click']"
                         placement="bottomRight"
@@ -537,23 +539,73 @@
                       <a-dropdown
                         :trigger="['click']"
                         placement="bottomLeft"
+                        :visible="indicatorDropdownVisible"
                         :get-popup-container="chartToolbarGetPopupContainer"
-                        :overlay-class-name="isDarkTheme ? 'ide-preset-indicator-dropdown ide-preset-indicator-dropdown--dark' : 'ide-preset-indicator-dropdown'"
-                        @visibleChange="syncChartPresetIndicatorOptions"
+                        @visibleChange="onIndicatorDropdownVisibleChange"
+                        :overlay-class-name="isDarkTheme ? 'ide-indicator-library-dropdown ide-indicator-library-dropdown--dark' : 'ide-indicator-library-dropdown'"
                       >
-                        <a-button size="small" class="ide-preset-indicator-trigger">
-                          <a-icon type="plus" />
+                        <a-button
+                          size="small"
+                          class="ide-preset-indicator-trigger ide-indicator-multiselect-trigger"
+                          :loading="loadingIndicators"
+                        >
                           <span>{{ $t('indicatorIde.toolbar.indicator') }}</span>
                           <a-icon type="down" />
                         </a-button>
-                        <a-menu slot="overlay" @click="onChartPresetIndicatorClick">
-                          <a-menu-item v-for="option in chartPresetIndicatorOptions" :key="option.id">
-                            <span class="ide-chart-preset-menu-item">
-                              <span>{{ option.name }}</span>
-                              <a-icon v-if="isChartPresetIndicatorActive(option.id)" type="check" />
-                            </span>
-                          </a-menu-item>
-                        </a-menu>
+                        <div slot="overlay" class="ide-indicator-library" @mousedown.stop @click.stop>
+                          <header class="ide-indicator-library__header">
+                            <strong>{{ $t('indicatorIde.library.title') }}</strong>
+                            <div class="ide-indicator-library__header-actions">
+                              <a-button size="small" @click="openCodeEditorFromLibrary"><a-icon type="code" /> {{ $t('indicatorIde.library.openEditor') }}</a-button>
+                              <a-icon type="close" class="ide-indicator-library__close" @click="indicatorDropdownVisible = false" />
+                            </div>
+                          </header>
+                          <label class="ide-indicator-library__search">
+                            <a-icon type="search" />
+                            <input v-model.trim="indicatorLibrarySearch" type="search" :placeholder="$t('indicatorIde.library.search')" />
+                            <kbd>/</kbd>
+                          </label>
+                          <div class="ide-indicator-library__body">
+                            <nav class="ide-indicator-library__nav" aria-label="Indicator categories">
+                              <span class="ide-indicator-library__section-label">{{ $t('indicatorIde.library.personal') }}</span>
+                              <button v-for="category in indicatorLibraryPersonalCategories" :key="category.id" type="button" :class="{ active: indicatorLibraryCategory === category.id }" @click="indicatorLibraryCategory = category.id">
+                                <a-icon :type="category.icon" /><span>{{ category.label }}</span><small v-if="category.id === 'favorites'">{{ indicatorFavoriteCount }}</small>
+                              </button>
+                              <span class="ide-indicator-library__section-label">{{ $t('indicatorIde.library.builtIn') }}</span>
+                              <button v-for="category in indicatorLibraryBuiltInCategories" :key="category.id" type="button" :class="{ active: indicatorLibraryCategory === category.id }" @click="indicatorLibraryCategory = category.id">
+                                <a-icon :type="category.icon" /><span>{{ category.label }}</span>
+                              </button>
+                              <span class="ide-indicator-library__section-label">{{ $t('indicatorIde.library.community') }}</span>
+                              <button v-for="category in indicatorLibraryCommunityCategories" :key="category.id" type="button" :class="{ active: indicatorLibraryCategory === category.id }" @click="openIndicatorCommunityCategory(category.id)">
+                                <a-icon :type="category.icon" /><span>{{ category.label }}</span>
+                              </button>
+                            </nav>
+                            <section class="ide-indicator-library__results">
+                              <div v-if="indicatorLibraryCategory === 'scripts'" class="ide-indicator-library__script-actions">
+                                <span>{{ $t('indicatorIde.library.myScriptsHint') }}</span>
+                                <a-button size="small" type="primary" :loading="creatingIndicator" @click="createIndicatorFromLibrary"><a-icon type="plus" /> {{ $t('indicatorIde.library.newScript') }}</a-button>
+                              </div>
+                              <div class="ide-indicator-library__columns"><span>{{ $t('indicatorIde.library.name') }}</span><span>{{ $t('indicatorIde.library.type') }}</span><span>{{ $t('indicatorIde.library.onChart') }}</span></div>
+                              <a-spin v-if="loadingIndicators" size="small" class="ide-indicator-library__loading" />
+                              <div v-else-if="!indicatorLibraryItems.length" class="ide-indicator-library__empty">
+                                <a-icon :type="indicatorLibraryCategory === 'fundamentals' ? 'bar-chart' : 'search'" />
+                                <strong>{{ indicatorLibrarySearch ? $t('indicatorIde.library.noMatches') : indicatorLibraryEmptyTitle }}</strong>
+                                <span>{{ indicatorLibraryCategory === 'fundamentals' ? $t('indicatorIde.library.noFundamentals') : $t('indicatorIde.library.tryAnother') }}</span>
+                                <a-button v-if="marketplaceEnabled" size="small" @click="openIndicatorMarketPicker">{{ $t('indicatorIde.library.browseMarketplace') }}</a-button>
+                              </div>
+                              <div v-else class="ide-indicator-library__list">
+                                <div v-for="item in indicatorLibraryItems" :key="item.key" class="ide-indicator-library__row">
+                                  <button type="button" class="ide-indicator-library__favorite" :aria-label="isIndicatorFavorite(item.key) ? $t('indicatorIde.library.removeFavorite') : $t('indicatorIde.library.addFavorite')" @click="toggleIndicatorFavorite(item.key)"><a-icon :type="isIndicatorFavorite(item.key) ? 'star' : 'star-o'" /></button>
+                                  <button type="button" class="ide-indicator-library__name" @click="item.kind === 'builtin' ? onChartPresetIndicatorClick({ key: item.id }) : selectEditorIndicator(item.id)">{{ item.name }}</button>
+                                  <span class="ide-indicator-library__type">{{ item.kind === 'builtin' ? $t('indicatorIde.library.builtIn') : (Number(item.raw.is_buy) === 1 ? $t('indicatorIde.library.purchased') : $t('indicatorIde.library.myScript')) }}</span>
+                                  <a-checkbox v-if="item.kind === 'script'" :checked="(chartVisibleIndicatorIds || []).some(x => Number(x) === Number(item.id))" @change="e => onChartIndicatorCheckChange(item.id, e.target.checked)" />
+                                  <a-button v-else size="small" type="link" class="ide-indicator-library__add" :title="isChartPresetIndicatorActive(item.id) ? $t('indicatorIde.library.added') : $t('indicatorIde.library.addToChart')" @click="onChartPresetIndicatorClick({ key: item.id })"><a-icon :type="isChartPresetIndicatorActive(item.id) ? 'check' : 'plus'" /></a-button>
+                                </div>
+                              </div>
+                              <button v-if="marketplaceEnabled" type="button" class="ide-indicator-library__market" @click="openIndicatorMarketPicker"><a-icon type="shop" /> {{ $t('indicatorIde.library.browseCommunity') }} <a-icon type="right" /></button>
+                            </section>
+                          </div>
+                        </div>
                       </a-dropdown>
                     </div>
                     <div class="ide-toolbar-group ide-toolbar-group--tf">
@@ -573,57 +625,6 @@
                         <a-radio-button value="1D">1D</a-radio-button>
                         <a-radio-button value="1W">1W</a-radio-button>
                       </a-radio-group>
-                    </div>
-                    <div class="ide-toolbar-group ide-toolbar-group--indicator">
-                      <span class="ide-toolbar-label">{{ $t('indicatorIde.toolbar.indicator') }}</span>
-                      <a-dropdown
-                        :trigger="['click']"
-                        placement="bottomLeft"
-                        :visible="indicatorDropdownVisible"
-                        :get-popup-container="chartToolbarGetPopupContainer"
-                        @visibleChange="onIndicatorDropdownVisibleChange"
-                        :overlay-class-name="isDarkTheme ? 'ide-indicator-multiselect-dropdown ide-indicator-multiselect-dropdown--dark' : 'ide-indicator-multiselect-dropdown'"
-                      >
-                        <a-button
-                          size="small"
-                          class="ide-toolbar-select ide-toolbar-select--indicator ide-indicator-multiselect-trigger"
-                          :loading="loadingIndicators"
-                        >
-                          <span class="ide-indicator-trigger-text">{{ indicatorToolbarSummary }}</span>
-                          <a-icon type="down" />
-                        </a-button>
-                        <div slot="overlay" class="ide-indicator-overlay" @mousedown.stop @click.stop>
-                          <div class="ide-indicator-overlay-hint">{{ $t('indicatorIde.chartPickHint') }}</div>
-                          <button v-if="marketplaceEnabled" type="button" class="ide-indicator-market-entry" @click="openIndicatorMarketPicker">
-                            <span><a-icon type="shop" /> {{ $t('indicatorIde.marketPicker.open') }}</span>
-                            <a-icon type="right" />
-                          </button>
-                          <a-spin v-if="loadingIndicators" size="small" style="padding: 12px;" />
-                          <div v-else-if="!indicators.length" class="ide-indicator-overlay-empty">{{ $t('indicatorIde.noIndicatorsYet') }}</div>
-                          <div v-else class="ide-indicator-overlay-list">
-                            <div
-                              v-for="ind in indicators"
-                              :key="'ind-row-' + ind.id"
-                              class="ide-indicator-row"
-                            >
-                              <a-checkbox
-                                :checked="(chartVisibleIndicatorIds || []).some(x => Number(x) === Number(ind.id))"
-                                @change="e => onChartIndicatorCheckChange(ind.id, e.target.checked)"
-                              />
-                              <span
-                                class="ide-indicator-name"
-                                :class="{ active: Number(selectedIndicatorId) === Number(ind.id) }"
-                                @click="selectEditorIndicator(ind.id)"
-                              >{{ indicatorDisplayName(ind) }}</span>
-                              <a-tag
-                                v-if="Number(ind.is_buy) === 1"
-                                color="purple"
-                                class="ide-indicator-purchased-tag"
-                              >{{ $t('indicatorIde.purchasedBadge') }}</a-tag>
-                            </div>
-                          </div>
-                        </div>
-                      </a-dropdown>
                     </div>
                     <div class="ide-toolbar-group ide-toolbar-group--params">
                       <span class="ide-toolbar-label">{{ $t('indicatorIde.paramPanel.shortTitle') }}</span>
@@ -685,6 +686,7 @@
                           :realtime-enabled="Boolean(pane.symbol)"
                           @indicator-toggle="payload => handlePaneIndicatorToggle(pane.id, payload)"
                           @price-change="payload => handlePanePriceChange(pane.id, payload)"
+                          @context-action="payload => handleChartContextAction(pane.id, payload)"
                         />
                       </div>
                     </div>
@@ -716,6 +718,7 @@
                       :asset-id="currentAssetId"
                       :preset-side="qtSide"
                       :preset-price="qtPrice"
+                      :preset-order-type="qtOrderType"
                       source="indicator"
                       :market="market"
                       :exchange-id="market === 'Crypto' ? cryptoExchangeId : ''"
@@ -776,6 +779,84 @@
                   <span>{{ $t('quickTrade.title') }}</span>
                 </button>
               </div>
+              <aside v-if="chartWatchlistVisible" class="ide-chart-watchlist" :aria-label="$t('indicatorIde.toolbar.watchlist')">
+                <div class="ide-chart-watchlist__header">
+                  <div class="ide-chart-watchlist__title">
+                    <strong>{{ $t('indicatorIde.toolbar.watchlist') }}</strong>
+                    <span>{{ watchlist.length }}</span>
+                  </div>
+                  <div class="ide-chart-watchlist__actions">
+                    <a-tooltip :title="$t('watchlistAssets.add')">
+                      <button type="button" :aria-label="$t('watchlistAssets.add')" @click="showAddModal = true"><a-icon type="plus" /></button>
+                    </a-tooltip>
+                    <a-tooltip :title="$t('indicatorIde.toolbar.watchlist')">
+                      <button type="button" :aria-label="$t('indicatorIde.toolbar.watchlist')" @click="chartWatchlistVisible = false"><a-icon type="menu-fold" /></button>
+                    </a-tooltip>
+                  </div>
+                </div>
+                <div class="ide-chart-watchlist__columns" aria-hidden="true">
+                  <span>{{ $t('universeManager.symbol') }}</span>
+                  <span>Δ%</span>
+                  <span>{{ $t('executorStrategies.summary.last') }}</span>
+                </div>
+                <div v-if="loadingWatchlist" class="ide-chart-watchlist__loading"><a-spin size="small" /></div>
+                <div v-else-if="!watchlist.length" class="ide-chart-watchlist__empty"><a-empty :description="$t('watchlistAssets.empty')" /></div>
+                <div v-else class="ide-chart-watchlist__rows">
+                  <div
+                    v-for="item in watchlist"
+                    :key="watchlistAssetKey(item)"
+                    class="ide-chart-watchlist__row"
+                    :class="{
+                      'is-active': watchlistAssetKey(item) === selectedWatchlistKey,
+                      'is-up': watchlistChangeValue(item) > 0,
+                      'is-down': watchlistChangeValue(item) < 0
+                    }"
+                    role="button"
+                    tabindex="0"
+                    @click="handleWatchlistChange(watchlistAssetKey(item))"
+                    @keydown.enter.prevent="handleWatchlistChange(watchlistAssetKey(item))"
+                    @keydown.space.prevent="handleWatchlistChange(watchlistAssetKey(item))"
+                  >
+                    <span class="ide-chart-watchlist__identity">
+                      <strong>{{ item.symbol }}</strong>
+                      <small>
+                        {{ marketLabel(item.market) }}
+                        <template v-if="item.name || item.company_name || item.display_name">
+                          · {{ item.name || item.company_name || item.display_name }}
+                        </template>
+                      </small>
+                    </span>
+                    <span class="ide-chart-watchlist__change">{{ formatWatchlistChange(item) }}</span>
+                    <span class="ide-chart-watchlist__price">{{ formatWatchlistPrice(item) }}</span>
+                    <a-popconfirm
+                      :title="$t('watchlistAssets.removeConfirm')"
+                      :ok-text="$t('common.delete')"
+                      :cancel-text="$t('common.cancel')"
+                      @confirm="removeChartWatch(item)"
+                    >
+                      <button
+                        type="button"
+                        class="ide-chart-watchlist__remove"
+                        :aria-label="$t('watchlistAssets.removeConfirm')"
+                        @click.stop
+                      ><a-icon type="close" /></button>
+                    </a-popconfirm>
+                  </div>
+                </div>
+              </aside>
+              <button
+                v-else
+                type="button"
+                class="ide-chart-watchlist-rail"
+                :aria-label="$t('indicatorIde.toolbar.watchlist')"
+                :title="$t('indicatorIde.toolbar.watchlist')"
+                @click="chartWatchlistVisible = true"
+              >
+                <svg class="ide-watchlist-bookmark-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M6.25 3.75h11.5a1 1 0 0 1 1 1v15.5L12 16.1l-6.75 4.15V4.75a1 1 0 0 1 1-1Z" />
+                  <path d="M8.75 8h6.5M8.75 11h6.5" />
+                </svg>
+              </button>
             </div>
           </div>
         </div>
@@ -1274,7 +1355,7 @@ import { CRYPTO_EXCHANGE_IDS, marketContextKey, normalizeExchangeId, normalizeMa
 import { normalizeEnabledTradingVenues } from '@/utils/tradingVenueConfig'
 import { getUserInfo } from '@/api/login'
 import { getNotificationSettings } from '@/api/user'
-import { getWatchlist, getSymbolCapabilities } from '@/api/market'
+import { getWatchlist, getWatchlistPrices, removeWatchlist, getSymbolCapabilities } from '@/api/market'
 import AddWatchlistModal from '@/components/Watchlist/AddWatchlistModal.vue'
 import { groupWatchlistAssets, watchlistAssetKey, watchlistContextLabel } from '@/utils/watchlistAssets'
 import { getPublicSettingsConfig } from '@/api/settings'
@@ -1351,6 +1432,9 @@ export default {
       selectedIndicatorId: undefined,
       chartVisibleIndicatorIds: [],
       indicatorDropdownVisible: false,
+      indicatorLibraryCategory: 'favorites',
+      indicatorLibrarySearch: '',
+      indicatorFavoriteKeys: [],
       indicatorMarketVisible: false,
       indicatorsLoadedAt: 0,
       editorFullscreen: false,
@@ -1359,7 +1443,8 @@ export default {
       codeDirty: false,
       cmInstance: null,
 
-      codeDrawerVisible: true,
+      // Open directly into the chart workspace; the code editor stays one click away.
+      codeDrawerVisible: false,
       codePanelExpanded: true,
       paramsPanelExpanded: true,
 
@@ -1382,6 +1467,8 @@ export default {
       cryptoExchangeIds: [...CRYPTO_EXCHANGE_IDS],
       watchlist: [],
       loadingWatchlist: false,
+      chartWatchlistVisible: true,
+      chartWatchlistPrices: {},
       selectedWatchlistKey: 'Crypto:BTC/USDT',
 
       activeIndicators: [],
@@ -1472,6 +1559,7 @@ export default {
       qtSymbol: 'BTC/USDT',
       qtSide: '',
       qtPrice: 0,
+      qtOrderType: '',
 
       creatingIndicator: false,
       savingIndicator: false,
@@ -1505,6 +1593,63 @@ export default {
     }
   },
   computed: {
+    indicatorLibraryPersonalCategories () {
+      return [
+        { id: 'favorites', label: this.$t('indicatorIde.library.favorites'), icon: 'star' },
+        { id: 'scripts', label: this.$t('indicatorIde.library.myScripts'), icon: 'user' },
+        { id: 'purchased', label: this.$t('indicatorIde.library.purchased'), icon: 'credit-card' }
+      ]
+    },
+    indicatorLibraryBuiltInCategories () {
+      return [
+        { id: 'technicals', label: this.$t('indicatorIde.library.technicals'), icon: 'line-chart' },
+        { id: 'fundamentals', label: this.$t('indicatorIde.library.fundamentals'), icon: 'bar-chart' }
+      ]
+    },
+    indicatorLibraryCommunityCategories () {
+      return [
+        { id: 'editors', label: this.$t('indicatorIde.library.editorsPicks'), icon: 'book' },
+        { id: 'top', label: this.$t('indicatorIde.library.top'), icon: 'rise' },
+        { id: 'trending', label: this.$t('indicatorIde.library.trending'), icon: 'fire' },
+        { id: 'marketplace', label: this.$t('indicatorIde.library.marketplace'), icon: 'shop' }
+      ]
+    },
+    indicatorFavoriteCount () {
+      return this.indicatorFavoriteKeys.length
+    },
+    indicatorLibraryEmptyTitle () {
+      const category = [...this.indicatorLibraryPersonalCategories, ...this.indicatorLibraryBuiltInCategories, ...this.indicatorLibraryCommunityCategories].find(item => item.id === this.indicatorLibraryCategory)
+      return category ? this.$t('indicatorIde.library.categoryEmpty', { category: category.label }) : this.$t('indicatorIde.library.noIndicators')
+    },
+    indicatorLibraryItems () {
+      const query = String(this.indicatorLibrarySearch || '').toLowerCase()
+      const builtins = (this.chartPresetIndicatorOptions || []).map(raw => ({
+        key: `builtin:${raw.id}`,
+        id: raw.id,
+        name: raw.name || raw.shortName || String(raw.id || ''),
+        kind: 'builtin',
+        raw
+      }))
+      const scripts = (this.indicators || []).map(raw => ({
+        key: `script:${raw.id}`,
+        id: raw.id,
+        name: this.indicatorDisplayName(raw),
+        kind: 'script',
+        raw
+      }))
+      let items = []
+      if (this.indicatorLibraryCategory === 'favorites') {
+        const favoriteKeys = new Set(this.indicatorFavoriteKeys)
+        items = [...builtins, ...scripts].filter(item => favoriteKeys.has(item.key))
+      } else if (this.indicatorLibraryCategory === 'technicals') {
+        items = builtins
+      } else if (this.indicatorLibraryCategory === 'scripts') {
+        items = scripts.filter(item => Number(item.raw.is_buy) !== 1)
+      } else if (this.indicatorLibraryCategory === 'purchased') {
+        items = scripts.filter(item => Number(item.raw.is_buy) === 1)
+      }
+      return items.filter(item => !query || item.name.toLowerCase().includes(query))
+    },
     codePanelWidthStyle () {
       if (!this.codeDrawerVisible || this.editorFullscreen) return null
       return {
@@ -1718,6 +1863,7 @@ export default {
     await this.loadMarketModules()
     await this.loadTradingVenueConfig()
     await this.loadUserId()
+    this.restoreIndicatorFavorites()
     this.restoreChartTypePreference()
     await this.initializeCryptoMarketSource()
     this.loadIndicatorParamDefaults()
@@ -2259,7 +2405,9 @@ export default {
         }
         if (typeof s.quickTradeMinimized === 'boolean') this.quickTradeMinimized = s.quickTradeMinimized
         if (typeof s.quickTradePinned === 'boolean') this.quickTradePinned = s.quickTradePinned
-        if (typeof s.codeDrawerVisible === 'boolean') this.codeDrawerVisible = s.codeDrawerVisible
+        // Start existing workspaces in chart-first mode once, then preserve the
+        // user's editor choice on later visits.
+        if (s.workspaceLayoutVersion === 2 && typeof s.codeDrawerVisible === 'boolean') this.codeDrawerVisible = s.codeDrawerVisible
         if (Number.isFinite(Number(s.workspaceSplitRatio))) {
           this.workspaceSplitRatio = Math.max(24, Math.min(72, Number(s.workspaceSplitRatio)))
         }
@@ -2323,6 +2471,7 @@ export default {
       if (!this.userId) return
       try {
         const payload = {
+          workspaceLayoutVersion: 2,
           timeframe: this.timeframe,
           activeIndicators: this.serializeChartIndicators(),
           chartLayoutMode: this.chartLayoutMode,
@@ -2483,9 +2632,73 @@ export default {
       try {
         const res = await getWatchlist({ userid: this.userId })
         if (res && res.code === 1 && res.data) this.watchlist = res.data
+        await this.loadChartWatchlistPrices()
         this.reconcileIdeMarketFromWatchlist()
       } catch (_) { /* silent */ } finally {
         this.loadingWatchlist = false
+      }
+    },
+    async loadChartWatchlistPrices () {
+      if (!this.watchlist.length) {
+        this.chartWatchlistPrices = {}
+        return
+      }
+      try {
+        const res = await getWatchlistPrices()
+        const raw = (res && res.data) || {}
+        const rows = Array.isArray(raw) ? raw : Object.keys(raw).map(key => {
+          const row = raw[key]
+          return row && typeof row === 'object' ? { ...row, _watchKey: key } : null
+        }).filter(Boolean)
+        const prices = {}
+        rows.forEach(row => {
+          if (row.market && row.symbol) {
+            const context = { ...row }
+            prices[watchlistAssetKey(context)] = context
+            prices[`${row.market}:${row.symbol}`] = context
+            if (row.asset_id) prices[`asset:${row.asset_id}`] = context
+          }
+          if (row._watchKey) prices[row._watchKey] = row
+        })
+        this.chartWatchlistPrices = prices
+      } catch (_) { /* Keep the last displayed quotes if a refresh fails. */ }
+    },
+    chartWatchlistPrice (item) {
+      return this.chartWatchlistPrices[watchlistAssetKey(item)] ||
+        this.chartWatchlistPrices[`asset:${item.asset_id || item.assetId || 0}`] ||
+        this.chartWatchlistPrices[`${item.market}:${item.symbol}`] || null
+    },
+    watchlistChangeValue (item) {
+      const quote = this.chartWatchlistPrice(item) || {}
+      const value = Number(quote.changePercent ?? quote.change_percent ?? quote.changePct ?? quote.change_pct ?? quote.percent)
+      return Number.isFinite(value) ? value : 0
+    },
+    formatWatchlistChange (item) {
+      const quote = this.chartWatchlistPrice(item)
+      if (!quote) return '--'
+      const value = Number(quote.changePercent ?? quote.change_percent ?? quote.changePct ?? quote.change_pct ?? quote.percent)
+      if (!Number.isFinite(value)) return '--'
+      return `${value > 0 ? '+' : ''}${value.toFixed(2)}%`
+    },
+    formatWatchlistPrice (item) {
+      const quote = this.chartWatchlistPrice(item)
+      const value = Number(quote && (quote.price ?? quote.last ?? quote.close))
+      if (!Number.isFinite(value) || value <= 0) return '--'
+      const digits = ['USStock', 'HKStock'].includes(item.market) ? 2 : (value < 1 ? 6 : 4)
+      return value.toLocaleString(undefined, { minimumFractionDigits: Math.min(digits, 2), maximumFractionDigits: digits })
+    },
+    async removeChartWatch (item) {
+      try {
+        const res = await removeWatchlist(watchlistPayload(item))
+        if (!res || res.code === 0) throw new Error((res && res.msg) || 'remove failed')
+        this.watchlist = this.watchlist.filter(row => watchlistAssetKey(row) !== watchlistAssetKey(item))
+        if (this.selectedWatchlistKey === watchlistAssetKey(item)) {
+          const next = this.watchlist[0]
+          if (next) await this.handleWatchlistChange(watchlistAssetKey(next))
+          else this.chartWatchlistPrices = {}
+        }
+      } catch (error) {
+        this.$message.error((error && error.response && error.response.data && error.response.data.msg) || this.$t('watchlistAssets.saveFailed'))
       }
     },
 
@@ -3151,6 +3364,10 @@ export default {
     },
     onIndicatorDropdownVisibleChange (visible) {
       this.indicatorDropdownVisible = visible
+      if (visible) {
+        this.indicatorLibrarySearch = ''
+        this.syncChartPresetIndicatorOptions()
+      }
       if (!visible || this.loadingIndicators) return
       if (!this.indicators.length) {
         this.loadIndicators()
@@ -3159,6 +3376,33 @@ export default {
       if (Date.now() - Number(this.indicatorsLoadedAt || 0) > 30000) {
         this.loadIndicators({ background: true })
       }
+    },
+    indicatorFavoritesStorageKey () {
+      return `qd_indicator_favorites_${this.userId || 'guest'}`
+    },
+    restoreIndicatorFavorites () {
+      try {
+        const saved = storage.get(this.indicatorFavoritesStorageKey())
+        this.indicatorFavoriteKeys = saved == null
+          ? ['builtin:vol']
+          : (Array.isArray(saved) ? saved : (typeof saved === 'string' ? JSON.parse(saved) : []))
+        if (!Array.isArray(this.indicatorFavoriteKeys)) this.indicatorFavoriteKeys = []
+      } catch (_) {
+        this.indicatorFavoriteKeys = []
+      }
+    },
+    isIndicatorFavorite (key) {
+      return this.indicatorFavoriteKeys.includes(key)
+    },
+    toggleIndicatorFavorite (key) {
+      this.indicatorFavoriteKeys = this.isIndicatorFavorite(key)
+        ? this.indicatorFavoriteKeys.filter(item => item !== key)
+        : [...this.indicatorFavoriteKeys, key]
+      storage.set(this.indicatorFavoritesStorageKey(), JSON.stringify(this.indicatorFavoriteKeys))
+    },
+    openIndicatorCommunityCategory (category) {
+      this.indicatorLibraryCategory = category
+      this.openIndicatorMarketPicker()
     },
     openIndicatorMarketPicker () {
       this.indicatorDropdownVisible = false
@@ -3191,6 +3435,7 @@ export default {
     },
     selectEditorIndicator (rawId) {
       this.indicatorDropdownVisible = false
+      this.codeDrawerVisible = true
       this.selectedIndicatorId = rawId
       const id = Number(rawId)
       if (!isNaN(id)) {
@@ -3198,6 +3443,19 @@ export default {
       }
       this.onIndicatorChange(rawId)
       this.persistIdeSelectionPreference()
+    },
+    openCodeEditorFromLibrary () {
+      this.indicatorDropdownVisible = false
+      this.codeDrawerVisible = true
+      this.$nextTick(() => {
+        if (this.cmInstance) this.cmInstance.refresh()
+        this.ensureChartReady()
+      })
+    },
+    async createIndicatorFromLibrary () {
+      this.openCodeEditorFromLibrary()
+      await this.$nextTick()
+      await this.handleCreateIndicator()
     },
     resolveIdeFullscreenMountNode () {
       const fs = document.fullscreenElement || document.webkitFullscreenElement
@@ -4171,6 +4429,8 @@ export default {
       if (!this.quickTradeDrawerVisible) {
         this.qtSymbol = this.symbol || ''
         this.qtSide = ''
+        this.qtPrice = 0
+        this.qtOrderType = ''
         this.quickTradeMinimized = false
       }
       this.quickTradeDrawerVisible = !this.quickTradeDrawerVisible
@@ -4182,7 +4442,34 @@ export default {
       this.stopQuickTradeDrag()
       this.quickTradeDrawerVisible = false
       this.quickTradeMinimized = false
+      this.qtSide = ''
+      this.qtPrice = 0
+      this.qtOrderType = ''
       this.quickTradeChartPositions = []
+    },
+    handleChartContextAction (paneId, payload) {
+      if (!payload || payload.action !== 'prepare-limit-order') return
+      if (!this.liveTradingEnabled) {
+        this.$message.warning(this.$t('strategyV2.liveTradingDisabled'))
+        return
+      }
+      const pane = this.chartPanes.find(item => item.id === paneId)
+      if (pane && paneId !== this.activeChartPaneId) this.activateChartPane(paneId)
+      const targetSymbol = pane && pane.symbol ? pane.symbol : (payload.symbol || this.symbol)
+      const targetMarket = pane && pane.market ? pane.market : (payload.market || this.market)
+      if (!['Crypto', 'USStock', 'HKStock'].includes(targetMarket)) {
+        this.$message.warning(this.$t('quickTrade.unsupportedMarket'))
+        return
+      }
+      const price = Number(payload.price)
+      if (!Number.isFinite(price) || price <= 0) return
+      this.qtSymbol = targetSymbol
+      this.qtSide = payload.side === 'sell' ? 'sell' : 'buy'
+      this.qtPrice = price
+      this.qtOrderType = 'limit'
+      this.quickTradeMinimized = false
+      this.quickTradeDrawerVisible = true
+      this.$nextTick(() => this.clampQuickTradeFloat())
     },
     toggleQuickTradePin () {
       this.quickTradePinned = !this.quickTradePinned
@@ -4666,7 +4953,10 @@ export default {
       if (!this.userId) return
       try {
         const res = await getWatchlist({ userid: this.userId })
-        if (res && res.code === 1 && Array.isArray(res.data)) this.watchlist = res.data
+        if (res && res.code === 1 && Array.isArray(res.data)) {
+          this.watchlist = res.data
+          await this.loadChartWatchlistPrices()
+        }
       } catch (_) { /* Preserve the current chart and cached list on refresh failure. */ }
     },
     async handleWatchlistChange (val) {
@@ -7446,6 +7736,155 @@ body.dark .ide-signal-alert-modal-wrap {
   align-items: stretch;
   position: relative;
 }
+.ide-chart-watchlist {
+  --watchlist-bg: #fff;
+  --watchlist-border: #e5e7eb;
+  --watchlist-muted: #7c8493;
+  --watchlist-hover: #f3f6fa;
+  --watchlist-active: #eaf2ff;
+  flex: 0 0 294px;
+  width: 294px;
+  max-width: 31%;
+  min-width: 218px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--watchlist-bg);
+  border-left: 1px solid var(--watchlist-border);
+  color: #202938;
+  overflow: hidden;
+}
+.ide-chart-watchlist__header,
+.ide-chart-watchlist__columns,
+.ide-chart-watchlist__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px 78px;
+  align-items: center;
+  column-gap: 8px;
+}
+.ide-chart-watchlist__header {
+  min-height: 42px;
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid var(--watchlist-border);
+  display: flex;
+  justify-content: space-between;
+}
+.ide-chart-watchlist__title {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  strong { font-size: 13px; font-weight: 650; }
+  > span { color: var(--watchlist-muted); font-size: 11px; }
+}
+.ide-chart-watchlist__actions {
+  display: inline-flex;
+  gap: 4px;
+  button {
+    width: 27px;
+    height: 27px;
+    border: 0;
+    border-radius: 5px;
+    color: #687385;
+    background: transparent;
+    cursor: pointer;
+    &:hover { color: var(--primary-color, #1677ff); background: var(--watchlist-hover); }
+  }
+}
+.ide-chart-watchlist__columns {
+  flex: 0 0 auto;
+  min-height: 27px;
+  padding: 0 12px;
+  color: var(--watchlist-muted);
+  font-size: 10px;
+  border-bottom: 1px solid var(--watchlist-border);
+  span:not(:first-child) { text-align: right; }
+}
+.ide-chart-watchlist__rows { flex: 1; min-height: 0; overflow: auto; }
+.ide-chart-watchlist__row {
+  position: relative;
+  min-height: 43px;
+  padding: 4px 10px 4px 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, .14);
+  cursor: pointer;
+  &:hover { background: var(--watchlist-hover); }
+  &.is-active { background: var(--watchlist-active); box-shadow: inset 2px 0 var(--primary-color, #1677ff); }
+}
+.ide-chart-watchlist__identity {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  strong { color: inherit; font-size: 12px; line-height: 16px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  small { color: var(--watchlist-muted); font-size: 10px; line-height: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+.ide-chart-watchlist__change,
+.ide-chart-watchlist__price { text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ide-chart-watchlist__row.is-up .ide-chart-watchlist__change { color: #15966b; }
+.ide-chart-watchlist__row.is-down .ide-chart-watchlist__change { color: #db4b5d; }
+.ide-chart-watchlist__remove { display: none; }
+.ide-chart-watchlist__row:hover .ide-chart-watchlist__remove,
+.ide-chart-watchlist__row:focus-within .ide-chart-watchlist__remove,
+.ide-chart-watchlist__remove:focus-visible {
+  display: inline-flex;
+  position: absolute;
+  right: 5px;
+  top: 8px;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  color: var(--watchlist-muted);
+  background: var(--watchlist-bg);
+  cursor: pointer;
+}
+.ide-chart-watchlist__loading,
+.ide-chart-watchlist__empty { display: grid; flex: 1; place-items: center; color: var(--watchlist-muted); }
+.ide-chart-watchlist__empty ::v-deep .ant-empty { margin: 18px 0; }
+.ide-chart-watchlist-rail {
+  flex: 0 0 36px;
+  width: 36px;
+  border: 0;
+  border-left: 1px solid #e5e7eb;
+  color: #687385;
+  background: #fff;
+  cursor: pointer;
+  &:hover { color: var(--primary-color, #1677ff); background: #f3f6fa; }
+}
+.ide-watchlist-bookmark-icon {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: middle;
+}
+.theme-dark {
+  .ide-chart-watchlist {
+    --watchlist-bg: #171a20;
+    --watchlist-border: #2b303a;
+    --watchlist-muted: #8992a2;
+    --watchlist-hover: #222832;
+    --watchlist-active: #1c2b3d;
+    color: #e3e7ed;
+  }
+  .ide-chart-watchlist__row { border-bottom-color: rgba(148, 163, 184, .1); }
+  .ide-chart-watchlist-rail { color: #8992a2; border-left-color: #2b303a; background: #171a20; }
+}
+@media (max-width: 1080px) {
+  .ide-chart-watchlist { flex-basis: 238px; width: 238px; min-width: 198px; }
+}
+@media (max-width: 760px) {
+  .ide-chart-watchlist { flex-basis: 205px; width: 205px; min-width: 188px; max-width: 48%; }
+  .ide-chart-watchlist__header,
+  .ide-chart-watchlist__columns,
+  .ide-chart-watchlist__row { column-gap: 5px; }
+  .ide-chart-watchlist__columns,
+  .ide-chart-watchlist__row { grid-template-columns: minmax(0, 1fr) 48px 66px; }
+}
 .chart-panel {
   position: relative;
   flex: 1;
@@ -9715,90 +10154,76 @@ body.dark .ide-param-modal-wrap {
     background: #f5f5f5;
   }
 }
-.ide-indicator-multiselect-dropdown {
-  z-index: 10050 !important;
-  .ant-dropdown-menu {
-    padding: 0;
-    border-radius: 8px;
-    overflow: hidden;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-  }
-}
-.ide-indicator-overlay {
-  min-width: 260px;
-  max-width: 420px;
-  max-height: 320px;
-  overflow: auto;
-  padding: 8px 0;
-  background: #fff;
-}
-.ide-indicator-overlay-hint {
-  padding: 0 12px 8px;
-  font-size: 11px;
-  color: #8c8c8c;
-  line-height: 1.4;
-}
-.ide-indicator-market-entry {
+.ide-indicator-library-dropdown { z-index: 10050 !important; }
+.ide-indicator-library {
+  width: 900px;
+  max-width: calc(100vw - 42px);
+  height: 650px;
+  max-height: calc(100vh - 150px);
+  min-height: 390px;
   display: flex;
-  width: calc(100% - 16px);
-  height: 34px;
+  flex-direction: column;
+  overflow: hidden;
+  color: #181a20;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  box-shadow: 0 18px 55px rgba(15, 23, 42, .24);
+}
+.ide-indicator-library__header {
+  height: 58px;
+  flex: 0 0 58px;
+  display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 0 8px 8px;
-  padding: 0 10px;
-  border: 1px solid color-mix(in srgb, var(--primary-color, #1890ff) 30%, transparent);
-  border-radius: 6px;
-  outline: none;
-  background: color-mix(in srgb, var(--primary-color, #1890ff) 8%, #fff);
-  color: var(--primary-color, #1890ff);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-
-  span {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-  }
-
-  &:hover,
-  &:focus-visible {
-    border-color: color-mix(in srgb, var(--primary-color, #1890ff) 52%, transparent);
-    background: color-mix(in srgb, var(--primary-color, #1890ff) 14%, #fff);
-  }
+  padding: 0 22px;
+  border-bottom: 1px solid #eceef1;
+  strong { font-size: 19px; font-weight: 650; }
 }
-.ide-indicator-overlay-empty {
-  padding: 12px;
-  font-size: 12px;
-  color: #8c8c8c;
-}
-.ide-indicator-overlay-list {
-  padding: 0 4px;
-}
-.ide-indicator-row {
+.ide-indicator-library__header-actions { display: flex; align-items: center; gap: 10px; }
+.ide-indicator-library__close { padding: 7px; color: #687385; font-size: 17px; cursor: pointer; }
+.ide-indicator-library__search {
+  height: 42px;
+  flex: 0 0 42px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  &:hover {
-    background: #f5f5f5;
-  }
+  gap: 10px;
+  margin: 14px 20px;
+  padding: 0 12px;
+  border: 1px solid #e2e5e9;
+  border-radius: 8px;
+  color: #78818e;
+  input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
+  kbd { padding: 1px 5px; border: 1px solid #d8dce2; border-radius: 4px; color: #89919d; font-size: 11px; }
+  &:focus-within { border-color: var(--primary-color, #1890ff); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary-color, #1890ff) 12%, transparent); }
 }
-.ide-indicator-name {
-  flex: 1;
-  min-width: 0;
-  font-size: 12px;
-  cursor: pointer;
-  color: #262626;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  &.active {
-    color: var(--primary-color, #1890ff);
-    font-weight: 600;
-  }
+.ide-indicator-library__body { display: flex; flex: 1; min-height: 0; }
+.ide-indicator-library__nav {
+  width: 222px;
+  flex: 0 0 222px;
+  padding: 0 10px 14px;
+  border-right: 1px solid #eceef1;
+  overflow: auto;
+  .ide-indicator-library__section-label { display: block; padding: 15px 10px 7px; color: #858b95; font-size: 10px; letter-spacing: .04em; }
+  button { width: 100%; min-height: 38px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: #30343b; text-align: left; cursor: pointer; }
+  button:hover { background: #f5f6f7; }
+  button.active { background: #ededee; color: #17191d; font-weight: 600; }
+  button > span { flex: 1; }
+  button small { color: #7d8590; }
 }
+.ide-indicator-library__results { display: flex; flex: 1; min-width: 0; flex-direction: column; }
+.ide-indicator-library__columns { min-height: 38px; display: grid; grid-template-columns: minmax(0, 1fr) 112px 72px; align-items: center; padding: 0 16px; color: #858b95; font-size: 10px; }
+.ide-indicator-library__script-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px 4px; color: #777f8b; font-size: 11px; }
+.ide-indicator-library__list { flex: 1; min-height: 0; overflow: auto; padding: 0 10px 10px; }
+.ide-indicator-library__row { min-height: 42px; display: grid; grid-template-columns: 30px minmax(0, 1fr) 112px 72px; align-items: center; gap: 4px; padding: 0 6px; border-radius: 6px; &:hover { background: #f6f7f8; } }
+.ide-indicator-library__favorite { width: 28px; height: 28px; border: 0; background: transparent; color: #767e89; cursor: pointer; &:hover { color: #e3a800; } }
+.ide-indicator-library__name { min-width: 0; overflow: hidden; border: 0; background: transparent; color: #252930; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; &:hover { color: var(--primary-color, #1890ff); } }
+.ide-indicator-library__type { color: #858b95; font-size: 11px; }
+.ide-indicator-library__add { justify-self: center; }
+.ide-indicator-library__loading { align-self: center; margin: auto; }
+.ide-indicator-library__empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 9px; color: #828a95; text-align: center; strong { color: #343941; font-size: 14px; } span { font-size: 12px; } }
+.ide-indicator-library__market { display: flex; align-items: center; gap: 8px; margin: 0 16px 14px; padding: 9px 11px; border: 1px solid #e8eaf0; border-radius: 7px; background: #fff; color: #39404a; text-align: left; cursor: pointer; .anticon:last-child { margin-left: auto; } &:hover { color: var(--primary-color, #1890ff); border-color: color-mix(in srgb, var(--primary-color, #1890ff) 40%, #e8eaf0); } }
+@media (max-width: 700px) { .ide-indicator-library { width: calc(100vw - 24px); } .ide-indicator-library__nav { width: 152px; flex-basis: 152px; } .ide-indicator-library__columns { grid-template-columns: minmax(0, 1fr) 72px 50px; } .ide-indicator-library__row { grid-template-columns: 25px minmax(0, 1fr) 72px 50px; } }
 .ide-indicator-purchased-tag {
   margin-left: 0;
   font-size: 10px;
@@ -9806,39 +10231,20 @@ body.dark .ide-param-modal-wrap {
   padding: 0 4px;
   flex-shrink: 0;
 }
-.ide-indicator-multiselect-dropdown--dark {
-  .ant-dropdown-menu {
-    background: #1f1f1f;
-    border: 1px solid #363636;
-  }
-  .ide-indicator-overlay {
-    background: #1f1f1f;
-  }
-  .ide-indicator-overlay-hint,
-  .ide-indicator-overlay-empty {
-    color: rgba(255, 255, 255, 0.45);
-  }
-  .ide-indicator-market-entry {
-    border-color: color-mix(in srgb, var(--primary-color, #1890ff) 34%, transparent);
-    background: color-mix(in srgb, var(--primary-color, #1890ff) 10%, #1f1f1f);
-    color: var(--primary-color, #1890ff);
-
-    &:hover,
-    &:focus-visible {
-      border-color: color-mix(in srgb, var(--primary-color, #1890ff) 58%, transparent);
-      background: color-mix(in srgb, var(--primary-color, #1890ff) 17%, #1f1f1f);
-    }
-  }
-  .ide-indicator-row:hover {
-    background: rgba(255, 255, 255, 0.06);
-  }
-  .ide-indicator-name {
-    color: rgba(255, 255, 255, 0.85);
-    &.active {
-      color: var(--primary-color, #1890ff);
-    }
-  }
-}
+.ide-indicator-library-dropdown--dark .ide-indicator-library { color: #e5e7eb; background: #171a20; border-color: #30343d; }
+.ide-indicator-library-dropdown--dark .ide-indicator-library__header,
+.ide-indicator-library-dropdown--dark .ide-indicator-library__nav { border-color: #30343d; }
+.ide-indicator-library-dropdown--dark .ide-indicator-library__script-actions { color: #9aa2af; }
+.ide-indicator-library-dropdown--dark .ide-indicator-library__nav button { color: #d1d5db; }
+.ide-indicator-library-dropdown--dark .ide-indicator-library__nav button.active,
+.ide-indicator-library-dropdown--dark .ide-indicator-library__nav button:hover,
+.ide-indicator-library-dropdown--dark .ide-indicator-library__row:hover { background: #272c35; }
+.ide-indicator-library-dropdown--dark .ide-indicator-library__search { border-color: #3a404a; }
+.ide-indicator-library-dropdown--dark .ide-indicator-library__columns,
+.ide-indicator-library-dropdown--dark .ide-indicator-library__type { color: #8992a2; }
+.ide-indicator-library-dropdown--dark .ide-indicator-library__name,
+.ide-indicator-library-dropdown--dark .ide-indicator-library__empty strong { color: #e5e7eb; }
+.ide-indicator-library-dropdown--dark .ide-indicator-library__market { background: #1d2129; border-color: #363c46; color: #d1d5db; }
 
 .ide-watchlist-dropdown--dark {
   background: #1f1f1f;

@@ -14,7 +14,7 @@ function latestReferencePrice (data) {
   return 0
 }
 
-export function inferMarketPricePrecision (data, market) {
+export function inferMarketPricePrecision (data, market, symbol = '') {
   if (!Array.isArray(data) || data.length === 0) return 2
 
   // Provider values may arrive as float32-style numbers such as
@@ -24,6 +24,22 @@ export function inferMarketPricePrecision (data, market) {
   if (marketKey === 'usstock' || marketKey === 'usequity') {
     const referencePrice = latestReferencePrice(data)
     return referencePrice > 0 && referencePrice < 1 ? 4 : 2
+  }
+
+  // Forex quote precision follows the pair's pip size: most pairs quote to
+  // 1/100000, while JPY pairs quote to 1/1000. This keeps provider float noise
+  // from changing the displayed number of digits when the selected pair changes.
+  if (marketKey === 'forex') {
+    const pair = String(symbol || '')
+      .toUpperCase()
+      .split(':')
+      .pop()
+      .split('@')[0]
+      .replace(/[^A-Z]/g, '')
+    const isMetal = /^(XAU|XAG|XPT|XPD)/.test(pair)
+    if (/^[A-Z]{6}$/.test(pair) && !isMetal) {
+      return pair.endsWith('JPY') ? 3 : 5
+    }
   }
 
   let maxDecimals = 0
