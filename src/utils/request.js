@@ -87,6 +87,22 @@ function getBackendErrorMessage (error) {
   return data.msg || data.message || data.error || ''
 }
 
+function toErrorMessageText (message) {
+  if (typeof message === 'string') return message
+  if (message == null) return ''
+  if (typeof message === 'number' || typeof message === 'boolean') return String(message)
+  if (typeof message === 'object') {
+    const nested = message.msg || message.message || message.error || message.detail
+    if (typeof nested === 'string') return nested
+    try {
+      return JSON.stringify(message)
+    } catch (e) {
+      return ''
+    }
+  }
+  return String(message)
+}
+
 function normalizeBacktestRangeLimitError (error) {
   const envelope = error && error.response && error.response.data
   const details = envelope && envelope.data
@@ -154,15 +170,16 @@ function normalizeBusinessErrorMessage (message, error) {
   if (backtestRangeLimit) return backtestRangeLimit
   const insufficientCredits = normalizeInsufficientCreditsError(error)
   if (insufficientCredits) return insufficientCredits
-  if (!message) return ''
-  const readiness = String(message).match(/^(strategyV2\.(?:insufficientWarmupData|fundamentalDataMissing|universeHistoryUnavailable))(?::(.*))?$/s)
+  const messageText = toErrorMessageText(message)
+  if (!messageText) return ''
+  const readiness = messageText.match(/^(strategyV2\.(?:insufficientWarmupData|fundamentalDataMissing|universeHistoryUnavailable))(?::(.*))?$/s)
   if (readiness) {
     const translated = tt(readiness[1], readiness[1])
     return readiness[2] ? `${translated} ${readiness[2]}` : translated
   }
-  const strategyRuntimeMessage = translateStrategyRuntimeError(message, key => tt(key, key))
-  if (strategyRuntimeMessage !== String(message)) return strategyRuntimeMessage
-  const liveConflict = message.match(/Live strategy conflict: another running strategy already uses the same API key\/exchange\/market\/symbol \(([^)]+)\)\. Please stop strategy (\d+)(?: \((.+)\))? first\./i)
+  const strategyRuntimeMessage = translateStrategyRuntimeError(messageText, key => tt(key, key))
+  if (strategyRuntimeMessage !== messageText) return strategyRuntimeMessage
+  const liveConflict = messageText.match(/Live strategy conflict: another running strategy already uses the same API key\/exchange\/market\/symbol \(([^)]+)\)\. Please stop strategy (\d+)(?: \((.+)\))? first\./i)
   if (liveConflict) {
     const [, scope, strategyId, strategyName] = liveConflict
     const target = strategyName ? `${strategyId} (${strategyName})` : strategyId
@@ -172,7 +189,7 @@ function normalizeBusinessErrorMessage (message, error) {
       { scope, target }
     )
   }
-  const gridSpacing = message.match(/Grid spacing is too narrow after fees: worst cell \[([^\]]+)\] captures ~([0-9.]+)% but needs ~([0-9.]+)% to cover round-trip fees \(([0-9.]+)% per side plus safety buffer\)\. Widen the price range, reduce gridCount, or lower fee settings\./i)
+  const gridSpacing = messageText.match(/Grid spacing is too narrow after fees: worst cell \[([^\]]+)\] captures ~([0-9.]+)% but needs ~([0-9.]+)% to cover round-trip fees \(([0-9.]+)% per side plus safety buffer\)\. Widen the price range, reduce gridCount, or lower fee settings\./i)
   if (gridSpacing) {
     const [, cell, captures, required, fee] = gridSpacing
     return tf(
@@ -181,7 +198,7 @@ function normalizeBusinessErrorMessage (message, error) {
       { cell, captures, required, fee }
     )
   }
-  return message
+  return messageText
 }
 
 function attachBackendErrorMessage (error) {
