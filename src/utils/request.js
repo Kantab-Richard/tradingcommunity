@@ -41,8 +41,10 @@ function getRequestToken (config) {
   return rawToken.replace(/^Bearer\s+/i, '').trim() || null
 }
 
+const API_BASE_URL = (process.env.VUE_APP_API_BASE_URL || '').trim().replace(/\/+$/, '')
+
 const request = axios.create({
-  baseURL: '/',
+  baseURL: API_BASE_URL || '/',
   timeout: 30000, // Default request timeout 30s (can be overridden per request)
   withCredentials: true // 允许携带 cookies
 })
